@@ -9,5 +9,6 @@ public class CreateParentRequest {
     private String firstName;
     private String lastName;
     private String email;
-    private Set<Long> studentIds; // Lista dzieci, np. [1, 5]
+    private String password;
+    private Set<Long> studentIds;
 }

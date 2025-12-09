@@ -4,7 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "app_user") // "user" to słowo kluczowe w SQL, więc używamy "app_user"
+@Table(name = "app_user")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -16,19 +16,24 @@ public class User {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(unique = true, nullable = false)
-    private String username;
+    // --- PRZENIESIONE DANE OSOBOWE ---
+    @Column(nullable = false)
+    private String firstName;
 
     @Column(nullable = false)
-    private String password; // Zahashowane hasło
+    private String lastName;
+
+    @Column(unique = true, nullable = false)
+    private String email;
+    // ---------------------------------
+
+    @Column(nullable = false)
+    private String password;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role;
 
-    // --- TO JEST TWOJE WYMAGANIE ---
-    // true = użytkownik musi zmienić hasło (blokada)
-    // false = użytkownik zmienił hasło (dostęp pełny)
     @Column(nullable = false)
     private boolean passwordChangeRequired;
 

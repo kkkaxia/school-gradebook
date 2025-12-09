@@ -8,8 +8,6 @@ import org.springframework.stereotype.Service;
 import pl.kzinchuk.edziennik.model.User;
 import pl.kzinchuk.edziennik.repository.UserRepository;
 
-import java.util.List;
-
 @Service
 @RequiredArgsConstructor
 public class CustomUserDetailsService implements UserDetailsService {
@@ -17,12 +15,15 @@ public class CustomUserDetailsService implements UserDetailsService {
     private final UserRepository userRepository;
 
     @Override
-    public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new UsernameNotFoundException("Brak użytkownika: " + username));
+    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
+        // Szukamy w repozytorium po emailu
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new UsernameNotFoundException("Nie znaleziono użytkownika z email: " + email));
 
+        // Spring Security wymaga obiektu UserDetails.
+        // Jako "username" przekazujemy nasz email.
         return org.springframework.security.core.userdetails.User.builder()
-                .username(user.getUsername())
+                .username(user.getEmail())
                 .password(user.getPassword())
                 .roles(user.getRole().name())
                 .build();

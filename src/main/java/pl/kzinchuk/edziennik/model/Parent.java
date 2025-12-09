@@ -17,10 +17,12 @@ public class Parent {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private String firstName;
-    private String lastName;
-    private String email;
+    // --- KLUCZOWE POŁĄCZENIE Z USEREM (1:1) ---
+    @OneToOne(cascade = CascadeType.ALL)
+    @JoinColumn(name = "user_id", referencedColumnName = "id")
+    private User user;
 
+    // --- RESZTA PÓL BEZ ZMIAN ---
     @ManyToMany
     @JoinTable(
             name = "parent_students",

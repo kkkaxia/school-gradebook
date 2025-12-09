@@ -18,17 +18,19 @@ public class Teacher {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private String firstName;
-    private String lastName;
-    private String email;
+    // --- KLUCZOWE POŁĄCZENIE Z USEREM (1:1) ---
+    @OneToOne(cascade = CascadeType.ALL)
+    @JoinColumn(name = "user_id", referencedColumnName = "id")
+    private User user;
 
+    // --- RESZTA PÓL BEZ ZMIAN ---
     @OneToOne(mappedBy = "supervisor")
     @JsonIgnore
     private SchoolClass supervisedClass;
 
     @ManyToMany
     @JoinTable(
-            name = "teacher_subjects", // Nazwa tabeli łączącej w bazie
+            name = "teacher_subjects",
             joinColumns = @JoinColumn(name = "teacher_id"),
             inverseJoinColumns = @JoinColumn(name = "subject_id")
     )

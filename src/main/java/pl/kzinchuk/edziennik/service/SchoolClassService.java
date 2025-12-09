@@ -28,7 +28,6 @@ public class SchoolClassService {
         SchoolClass schoolClass = new SchoolClass();
         schoolClass.setName(request.getName());
 
-        // Przypisanie wychowawcy
         if (request.getSupervisorId() != null) {
             Teacher supervisor = teacherRepository.findById(request.getSupervisorId())
                     .orElseThrow(() -> new RuntimeException("Nie znaleziono nauczyciela ID: " + request.getSupervisorId()));
@@ -52,6 +51,7 @@ public class SchoolClassService {
 
         return schoolClassRepository.save(schoolClass);
     }
+
     public void deleteClass(Long id) {
         SchoolClass schoolClass = schoolClassRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Klasa nie istnieje"));

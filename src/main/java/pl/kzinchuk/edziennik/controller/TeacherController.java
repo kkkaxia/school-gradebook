@@ -4,28 +4,41 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import pl.kzinchuk.edziennik.dto.CreateTeacherRequest;
 import pl.kzinchuk.edziennik.model.Teacher;
+import pl.kzinchuk.edziennik.model.User;
 import pl.kzinchuk.edziennik.service.TeacherService;
+import pl.kzinchuk.edziennik.service.UserService;
 
 import java.util.List;
 
 @RestController
-@RequestMapping("/api/teachers") // Ustaliliśmy prefiks /api dla porządku
+@RequestMapping("/api/teachers")
 @RequiredArgsConstructor
 public class TeacherController {
 
     private final TeacherService teacherService;
+    private final UserService userService;
 
-    // Metoda GET: Zwraca listę wszystkich nauczycieli
     @GetMapping
     public List<Teacher> getAllTeachers() {
         return teacherService.getAllTeachers();
     }
 
-    // Metoda POST: Dodaje nauczyciela korzystając z "pudełka" (DTO)
-    // Dzięki temu możesz od razu podać listę ID przedmiotów
     @PostMapping
-    public Teacher addTeacher(@RequestBody CreateTeacherRequest request) {
-        return teacherService.addTeacher(request);
+    public User createTeacher(@RequestBody CreateTeacherRequest request) {
+        String pass = request.getPassword() != null ? request.getPassword() : "temp123";
+
+        // POPRAWKA: Przekazujemy subjectIds
+        return userService.createUser(
+                request.getFirstName(),
+                request.getLastName(),
+                request.getEmail(),
+                pass,
+                User.Role.TEACHER,
+                null, // classId
+                request.getSubjectIds(), // subjectIds
+                null, // supervisedClassId (w prostym REST API na razie pomijamy, można dodać do DTO)
+                null  // childIds
+        );
     }
 
     @PutMapping("/{id}")

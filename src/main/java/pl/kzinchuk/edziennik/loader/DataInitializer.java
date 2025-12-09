@@ -16,20 +16,22 @@ public class DataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        // Sprawdzamy, czy w bazie jest jakikolwiek użytkownik
+        // Sprawdzamy czy baza jest pusta
         if (userRepository.count() == 0) {
-            System.out.println("--- INICJALIZACJA DANYCH: Tworzenie konta ADMINA ---");
+            System.out.println("--- INICJALIZACJA: Tworzenie konta ADMINA ---");
 
             User admin = User.builder()
-                    .username("admin")
+                    .firstName("Admin")      // <--- TO DODAJEMY (wymagane przez bazę)
+                    .lastName("Systemowy")   // <--- TO TEŻ
+                    .email("admin@edziennik.pl")
                     .password(passwordEncoder.encode("admin")) // Hasło: admin
                     .role(User.Role.ADMIN)
-                    .passwordChangeRequired(false) // Admina startowego nie blokujemy
+                    .passwordChangeRequired(false) // Admin startowy nie musi zmieniać hasła
                     .build();
 
             userRepository.save(admin);
 
-            System.out.println("--- GOTOWE: Login: admin | Hasło: admin ---");
+            System.out.println("--- GOTOWE: Email: admin@edziennik.pl | Hasło: admin ---");
         }
     }
 }

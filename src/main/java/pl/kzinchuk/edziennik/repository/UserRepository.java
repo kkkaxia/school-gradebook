@@ -5,5 +5,6 @@ import pl.kzinchuk.edziennik.model.User;
 import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Long> {
-    Optional<User> findByUsername(String username);
+    // Spring Data JPA sam wygeneruje zapytanie SQL na podstawie nazwy metody
+    Optional<User> findByEmail(String email);
 }

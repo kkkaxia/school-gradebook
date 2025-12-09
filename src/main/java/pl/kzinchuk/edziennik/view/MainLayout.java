@@ -59,9 +59,9 @@ public class MainLayout extends AppLayout implements BeforeEnterObserver {
             // Tutaj dodamy widok, który zaraz stworzymy
             adminSection.addItem(new SideNavItem("Użytkownicy", AdminUserView.class, VaadinIcon.USERS.create()));
 
-            // W przyszłości odkomentujesz te linie, jak stworzymy kolejne widoki:
-            // adminSection.addItem(new SideNavItem("Klasy", AdminClassView.class, VaadinIcon.ACADEMY_CAP.create()));
-            // adminSection.addItem(new SideNavItem("Przedmioty", AdminSubjectView.class, VaadinIcon.BOOK.create()));
+
+            adminSection.addItem(new SideNavItem("Klasy", AdminClassView.class, VaadinIcon.ACADEMY_CAP.create()));
+             adminSection.addItem(new SideNavItem("Przedmioty", AdminSubjectView.class, VaadinIcon.BOOK.create()));
 
             nav.addItem(adminSection);
         }

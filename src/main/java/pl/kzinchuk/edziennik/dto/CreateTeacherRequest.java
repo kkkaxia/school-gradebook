@@ -9,5 +9,6 @@ public class CreateTeacherRequest {
     private String firstName;
     private String lastName;
     private String email;
+    private String password;
     private Set<Long> subjectIds;
 }

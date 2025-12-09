@@ -2,8 +2,7 @@ package pl.kzinchuk.edziennik.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.Setter;
+import lombok.*;
 
 import java.util.List;
 import java.util.Set;
@@ -11,16 +10,21 @@ import java.util.Set;
 @Entity
 @Getter
 @Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Student {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private String firstName;
-    private String lastName;
-    private String email;
+    // --- KLUCZOWE POŁĄCZENIE Z USEREM (1:1) ---
+    @OneToOne(cascade = CascadeType.ALL)
+    @JoinColumn(name = "user_id", referencedColumnName = "id")
+    private User user;
 
+    // --- RESZTA PÓL BEZ ZMIAN ---
     @ManyToOne
     @JoinColumn(name = "class_id")
     @JsonIgnore
