@@ -20,6 +20,10 @@ public class StudentService {
 
     public List<Student> getAllStudents() {
         return studentRepository.findAll();
+
+    }
+    public List<Student> getStudentsByClassId(Long classId) {
+        return studentRepository.findBySchoolClassId(classId);
     }
 
     // UPDATE: Aktualizujemy Usera (imię/nazwisko) i Studenta (klasa)

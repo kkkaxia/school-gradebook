@@ -2,6 +2,7 @@ package pl.kzinchuk.edziennik.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional; // Dodaj import
 import pl.kzinchuk.edziennik.dto.CreateNoteRequest;
 import pl.kzinchuk.edziennik.model.Lesson;
 import pl.kzinchuk.edziennik.model.Note;
@@ -22,9 +23,8 @@ public class NoteService {
     private final NoteRepository noteRepository;
     private final StudentRepository studentRepository;
     private final TeacherRepository teacherRepository;
-    private final LessonRepository lessonRepository; // <--- WAŻNE: Dodajemy repozytorium lekcji
+    private final LessonRepository lessonRepository;
 
-    // 1. CREATE: Dodawanie uwagi
     public Note addNote(CreateNoteRequest request) {
         Student student = studentRepository.findById(request.getStudentId())
                 .orElseThrow(() -> new RuntimeException("Nie znaleziono ucznia o ID: " + request.getStudentId()));
@@ -32,14 +32,12 @@ public class NoteService {
         Teacher teacher = teacherRepository.findById(request.getTeacherId())
                 .orElseThrow(() -> new RuntimeException("Nie znaleziono nauczyciela o ID: " + request.getTeacherId()));
 
-        // Budujemy obiekt uwagi
         Note.NoteBuilder noteBuilder = Note.builder()
                 .content(request.getContent())
                 .type(request.getType())
                 .student(student)
                 .teacher(teacher);
 
-        // LOGIKA LEKCJI: Jeśli w żądaniu podano ID lekcji, przypisujemy ją
         if (request.getLessonId() != null) {
             Lesson lesson = lessonRepository.findById(request.getLessonId())
                     .orElseThrow(() -> new RuntimeException("Nie znaleziono lekcji o ID: " + request.getLessonId()));
@@ -49,37 +47,30 @@ public class NoteService {
         return noteRepository.save(noteBuilder.build());
     }
 
-    // 2. READ: Pobieranie uwag dla ucznia
+    // --- POPRAWIONA METODA ---
+    @Transactional(readOnly = true)
     public List<Note> getNotesByStudent(Long studentId) {
-        return noteRepository.findByStudentId(studentId);
+        // Używamy metody z JOIN FETCH, żeby bezpiecznie wyświetlić dane w tabeli
+        return noteRepository.findAllByStudentIdWithDetails(studentId);
     }
 
-    // 3. UPDATE: Edycja uwagi (treść, typ, powiązanie z lekcją + data edycji)
     public Note updateNote(Long id, CreateNoteRequest request) {
         Note note = noteRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Uwaga nie istnieje"));
 
-        // Aktualizujemy proste pola
         note.setContent(request.getContent());
         note.setType(request.getType());
 
-        // Aktualizujemy powiązanie z lekcją (jeśli podano nowe, lub zmieniono zdanie)
         if (request.getLessonId() != null) {
             Lesson lesson = lessonRepository.findById(request.getLessonId())
-                    .orElseThrow(() -> new RuntimeException("Nie znaleziono lekcji o ID: " + request.getLessonId()));
+                    .orElseThrow(() -> new RuntimeException("Nie znaleziono lekcji"));
             note.setLesson(lesson);
-        } else {
-            // Opcjonalnie: Jeśli przysłano null, można odpiąć uwagę od lekcji
-            // note.setLesson(null);
         }
 
-        // WAŻNE: Ustawiamy datę edycji
         note.setEditedAt(LocalDateTime.now());
-
         return noteRepository.save(note);
     }
 
-    // 4. DELETE: Usuwanie uwagi
     public void deleteNote(Long id) {
         noteRepository.deleteById(id);
     }

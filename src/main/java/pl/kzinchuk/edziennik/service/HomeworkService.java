@@ -51,6 +51,14 @@ public class HomeworkService {
         return homeworkRepository.findBySchoolClassIdOrderByDeadlineAsc(classId);
     }
 
+    // Dodać do HomeworkService:
+    public List<Homework> getHomeworksByClassAndSubject(Long classId, Long subjectId) {
+        // Zakładam, że masz metodę w repo lub filtrujesz:
+        return homeworkRepository.findBySchoolClassIdOrderByDeadlineAsc(classId).stream()
+                .filter(h -> h.getSubject().getId().equals(subjectId))
+                .toList();
+    }
+
     // 3. UPDATE
     public Homework updateHomework(Long id, CreateHomeworkRequest request) {
         Homework homework = homeworkRepository.findById(id)

@@ -67,6 +67,16 @@ public class MainLayout extends AppLayout implements BeforeEnterObserver {
             nav.addItem(adminSection);
         }
 
+        // MENU DLA NAUCZYCIELA
+        if (user != null && user.getRole() == User.Role.TEACHER) {
+            SideNavItem teacherSection = new SideNavItem("Nauczyciel");
+            teacherSection.setPrefixComponent(VaadinIcon.NOTEBOOK.create());
+
+            teacherSection.addItem(new SideNavItem("Dziennik Lekcyjny", TeacherJournalView.class, VaadinIcon.EDIT.create()));
+
+            nav.addItem(teacherSection);
+        }
+
         // Dodajemy menu do paska bocznego (scroller pozwala przewijać, jak menu jest długie)
         addToDrawer(new Scroller(nav));
     }

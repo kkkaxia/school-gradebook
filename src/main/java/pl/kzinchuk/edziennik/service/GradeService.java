@@ -54,6 +54,17 @@ public class GradeService {
         return gradeRepository.findByStudentId(studentId);
     }
 
+    public List<Grade> getGradesForStudentAndSubject(Long studentId, Long subjectId) {
+        // To wymagałoby metody w repozytorium: findByStudentIdAndSubjectId
+        // Ale możemy przefiltrować w Javie dla uproszczenia, lub dodać w GradeRepository:
+        // List<Grade> findByStudentIdAndSubjectId(Long studentId, Long subjectId);
+
+        // Użyjmy istniejącego findByStudentId i przefiltrujmy:
+        return gradeRepository.findByStudentId(studentId).stream()
+                .filter(g -> g.getSubject().getId().equals(subjectId))
+                .toList();
+    }
+
     public Grade updateGrade(Long id, CreateGradeRequest request) {
         Grade grade = gradeRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Ocena nie istnieje"));
