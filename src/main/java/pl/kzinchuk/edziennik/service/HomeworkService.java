@@ -2,6 +2,7 @@ package pl.kzinchuk.edziennik.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pl.kzinchuk.edziennik.dto.CreateHomeworkRequest;
 import pl.kzinchuk.edziennik.model.Homework;
 import pl.kzinchuk.edziennik.model.SchoolClass;
@@ -46,15 +47,18 @@ public class HomeworkService {
         return homeworkRepository.save(homework);
     }
 
-    // 2. READ (Dla klasy)
+    // 2. READ (Dla klasy) - NAPRAWIONE
+    @Transactional(readOnly = true)
     public List<Homework> getHomeworkForClass(Long classId) {
-        return homeworkRepository.findBySchoolClassIdOrderByDeadlineAsc(classId);
+        // Używamy metody z JOIN FETCH, żeby w widoku można było wyświetlić nazwę przedmiotu
+        return homeworkRepository.findAllByClassIdWithDetails(classId);
     }
 
-    // Dodać do HomeworkService:
+    // Metoda pomocnicza dla nauczyciela (filtrowanie po przedmiocie)
+    @Transactional(readOnly = true)
     public List<Homework> getHomeworksByClassAndSubject(Long classId, Long subjectId) {
-        // Zakładam, że masz metodę w repo lub filtrujesz:
-        return homeworkRepository.findBySchoolClassIdOrderByDeadlineAsc(classId).stream()
+        // Tu też bezpieczniej użyć wersji z detalami i przefiltrować
+        return homeworkRepository.findAllByClassIdWithDetails(classId).stream()
                 .filter(h -> h.getSubject().getId().equals(subjectId))
                 .toList();
     }
@@ -64,7 +68,6 @@ public class HomeworkService {
         Homework homework = homeworkRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Zadanie nie istnieje"));
 
-        // Pobieramy (ewentualnie nowe) relacje
         SchoolClass schoolClass = schoolClassRepository.findById(request.getClassId())
                 .orElseThrow(() -> new RuntimeException("Klasa nie istnieje"));
         Subject subject = subjectRepository.findById(request.getSubjectId())
@@ -72,15 +75,11 @@ public class HomeworkService {
         Teacher teacher = teacherRepository.findById(request.getTeacherId())
                 .orElseThrow(() -> new RuntimeException("Nauczyciel nie istnieje"));
 
-        // Aktualizacja pól
         homework.setDescription(request.getDescription());
         homework.setDeadline(request.getDeadline());
-
         homework.setSchoolClass(schoolClass);
         homework.setSubject(subject);
         homework.setTeacher(teacher);
-
-        // Ślad edycji
         homework.setEditedAt(LocalDateTime.now());
 
         return homeworkRepository.save(homework);

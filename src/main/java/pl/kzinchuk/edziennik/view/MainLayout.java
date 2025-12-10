@@ -77,6 +77,16 @@ public class MainLayout extends AppLayout implements BeforeEnterObserver {
             nav.addItem(teacherSection);
         }
 
+        // MENU DLA UCZNIA
+        if (user != null && user.getRole() == User.Role.STUDENT) {
+            nav.addItem(new SideNavItem("Moje Dane", StudentView.class, VaadinIcon.USER.create()));
+        }
+
+        // MENU DLA RODZICA
+        if (user != null && user.getRole() == User.Role.PARENT) {
+            nav.addItem(new SideNavItem("Moje Dzieci", ParentView.class, VaadinIcon.FAMILY.create()));
+        }
+
         // Dodajemy menu do paska bocznego (scroller pozwala przewijać, jak menu jest długie)
         addToDrawer(new Scroller(nav));
     }
