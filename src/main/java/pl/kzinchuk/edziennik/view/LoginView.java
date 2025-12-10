@@ -3,6 +3,8 @@ package pl.kzinchuk.edziennik.view;
 import com.vaadin.flow.component.html.H1;
 import com.vaadin.flow.component.login.LoginForm;
 import com.vaadin.flow.component.login.LoginI18n;
+import com.vaadin.flow.component.notification.Notification;
+import com.vaadin.flow.component.notification.NotificationVariant;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
@@ -23,14 +25,14 @@ public class LoginView extends VerticalLayout implements BeforeEnterObserver {
         setAlignItems(Alignment.CENTER);
         setJustifyContentMode(JustifyContentMode.CENTER);
 
-        // --- KONFIGURACJA NAPISÓW (Tłumaczenie + Zmiana Username na Email) ---
+        // --- KONFIGURACJA NAPISÓW ---
         LoginI18n i18n = LoginI18n.createDefault();
 
         LoginI18n.Form form = i18n.getForm();
-        form.setTitle("Zaloguj się"); // Nagłówek formularza
-        form.setUsername("Email");    // <--- TU ZMIENIAMY ETYKIETĘ NA EMAIL
+        form.setTitle("Zaloguj się");
+        form.setUsername("Email");
         form.setPassword("Hasło");
-        form.setSubmit("Zaloguj");    // Przycisk
+        form.setSubmit("Zaloguj");
         form.setForgotPassword("Zapomniałem hasła");
 
         LoginI18n.ErrorMessage errorMessage = i18n.getErrorMessage();
@@ -39,19 +41,26 @@ public class LoginView extends VerticalLayout implements BeforeEnterObserver {
         i18n.setErrorMessage(errorMessage);
 
         i18n.setForm(form);
-
-        // Przypisujemy naszą konfigurację do komponentu
         login.setI18n(i18n);
 
-        // Ustawiamy akcję logowania (musi pasować do Spring Security)
-        login.setAction("login");
+        // --- AKCJE ---
+        login.setAction("login"); // Spring Security obsłuży logowanie
+
+        // Obsługa przycisku "Zapomniałem hasła"
+        login.addForgotPasswordListener(e -> {
+            Notification notification = Notification.show(
+                    "W celu zresetowania hasła skontaktuj się z administratorem serwisu: admin@edziennik.pl",
+                    5000,
+                    Notification.Position.MIDDLE
+            );
+            notification.addThemeVariants(NotificationVariant.LUMO_PRIMARY);
+        });
 
         add(new H1("E-Dziennik"), login);
     }
 
     @Override
     public void beforeEnter(BeforeEnterEvent beforeEnterEvent) {
-        // Obsługa błędu logowania (parametr ?error w URL)
         if(beforeEnterEvent.getLocation().getQueryParameters().getParameters().containsKey("error")) {
             login.setError(true);
         }

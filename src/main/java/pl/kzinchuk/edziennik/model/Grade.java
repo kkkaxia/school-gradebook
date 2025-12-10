@@ -18,7 +18,9 @@ public class Grade {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    // POPRAWKA: Zmiana nazwy kolumny, bo "value" to słowo zastrzeżone w SQL
     @Enumerated(EnumType.STRING)
+    @Column(name = "grade_value")
     private GradeValue value;
 
     private Integer weight;
