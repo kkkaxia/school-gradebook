@@ -2,13 +2,12 @@ package pl.kzinchuk.edziennik.service;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pl.kzinchuk.edziennik.dto.CreateClassRequest;
 import pl.kzinchuk.edziennik.model.SchoolClass;
 import pl.kzinchuk.edziennik.model.Student;
 import pl.kzinchuk.edziennik.model.Teacher;
-import pl.kzinchuk.edziennik.repository.SchoolClassRepository;
-import pl.kzinchuk.edziennik.repository.StudentRepository;
-import pl.kzinchuk.edziennik.repository.TeacherRepository;
+import pl.kzinchuk.edziennik.repository.*; // Import wszystkich repozytoriów
 
 import java.util.List;
 
@@ -19,6 +18,10 @@ public class SchoolClassService {
     private final SchoolClassRepository schoolClassRepository;
     private final TeacherRepository teacherRepository;
     private final StudentRepository studentRepository;
+
+    // Dodatkowe repozytoria do czyszczenia relacji
+    private final LessonRepository lessonRepository;
+    private final HomeworkRepository homeworkRepository;
 
     public List<SchoolClass> getAllClasses() {
         return schoolClassRepository.findAll();
@@ -52,11 +55,25 @@ public class SchoolClassService {
         return schoolClassRepository.save(schoolClass);
     }
 
+    // --- POPRAWIONE USUWANIE ---
+    @Transactional
     public void deleteClass(Long id) {
         SchoolClass schoolClass = schoolClassRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Klasa nie istnieje"));
 
-        // Odpinamy uczniów
+        // 1. Usuń wszystkie lekcje tej klasy (plan zajęć)
+        // Musisz dodać metodę findBySchoolClassId w LessonRepository lub użyć streamu i deleteAll
+        // Zakładam, że w LessonRepository masz metodę: List<Lesson> findBySchoolClassIdOrderByDayOfWeekAscStartTimeAsc(Long classId);
+        // Użyjmy jej:
+        var lessons = lessonRepository.findBySchoolClassIdOrderByDayOfWeekAscStartTimeAsc(id);
+        lessonRepository.deleteAll(lessons);
+
+        // 2. Usuń wszystkie zadania domowe tej klasy
+        // Zakładam, że w HomeworkRepository masz metodę: List<Homework> findBySchoolClassIdOrderByDeadlineAsc(Long classId);
+        var homeworks = homeworkRepository.findBySchoolClassIdOrderByDeadlineAsc(id);
+        homeworkRepository.deleteAll(homeworks);
+
+        // 3. Wypisz uczniów z klasy (ale nie usuwaj ich kont!)
         List<Student> students = schoolClass.getStudents();
         if (students != null) {
             for (Student student : students) {
@@ -65,6 +82,7 @@ public class SchoolClassService {
             }
         }
 
+        // 4. Usuń samą klasę
         schoolClassRepository.delete(schoolClass);
     }
 }

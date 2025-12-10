@@ -63,7 +63,7 @@ public class MainLayout extends AppLayout implements BeforeEnterObserver {
 
             adminSection.addItem(new SideNavItem("Klasy", AdminClassView.class, VaadinIcon.ACADEMY_CAP.create()));
              adminSection.addItem(new SideNavItem("Przedmioty", AdminSubjectView.class, VaadinIcon.BOOK.create()));
-
+            adminSection.addItem(new SideNavItem("Import/Eksport", AdminDataView.class, VaadinIcon.DATABASE.create()));
             nav.addItem(adminSection);
         }
 
