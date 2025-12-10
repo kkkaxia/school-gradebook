@@ -25,6 +25,12 @@ public class LessonController {
         return lessonService.getTimetableForClass(classId);
     }
 
+    @GetMapping("/teacher/{teacherId}")
+    public List<Lesson> getTeacherTimetable(@PathVariable Long teacherId) {
+        return lessonService.getTimetableForTeacher(teacherId);
+    }
+
+    // --- PRZYWRÓCONA METODA EDYCJI ---
     @PutMapping("/{id}")
     public Lesson updateLesson(@PathVariable Long id, @RequestBody CreateLessonRequest request) {
         return lessonService.updateLesson(id, request);

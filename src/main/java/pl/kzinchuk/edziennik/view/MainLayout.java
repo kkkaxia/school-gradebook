@@ -50,6 +50,7 @@ public class MainLayout extends AppLayout implements BeforeEnterObserver {
 
         // Link do strony głównej
         nav.addItem(new SideNavItem("Start", HomeView.class, VaadinIcon.HOME.create()));
+        nav.addItem(new SideNavItem("Plan Zajęć", TimetableView.class, VaadinIcon.CALENDAR.create()));
 
         // MENU TYLKO DLA ADMINA
         if (user != null && user.getRole() == User.Role.ADMIN) {
