@@ -1,5 +1,10 @@
 package pl.kzinchuk.edziennik.model;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
+@Getter
+@RequiredArgsConstructor
 public enum AttendanceStatus {
     PRESENT("Obecny"),
     ABSENT("Nieobecny"),
@@ -7,13 +12,4 @@ public enum AttendanceStatus {
     LATE("Spóźniony");
 
     private final String label;
-
-    AttendanceStatus(String label) {
-        this.label = label;
-    }
-
-    @Override
-    public String toString() {
-        return label;
-    }
 }
