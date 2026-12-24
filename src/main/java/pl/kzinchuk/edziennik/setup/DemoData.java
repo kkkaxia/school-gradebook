@@ -36,7 +36,6 @@ import pl.kzinchuk.edziennik.repository.StudentRepository;
 import pl.kzinchuk.edziennik.repository.SubjectRepository;
 import pl.kzinchuk.edziennik.repository.TeacherRepository;
 import pl.kzinchuk.edziennik.repository.UserRepository;
-import pl.kzinchuk.edziennik.security.Passwords;
 
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -107,7 +106,7 @@ class DemoData implements ApplicationRunner {
         if (users.count() > 0) {
             return;
         }
-        hash = encoder.encode(Passwords.check(password));
+        hash = encoder.encode(BadSetting.password("DEMO_PASSWORD", password));
         user("Barbara", "Sosna", "admin", Role.ADMIN);
 
         List<Subject> taught = Arrays.stream(SUBJECTS).map(name -> subjects.save(Subject.builder().name(name).build()))

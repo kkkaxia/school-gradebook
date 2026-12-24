@@ -35,7 +35,7 @@ class FirstAdmin implements ApplicationRunner {
             return;
         }
         boolean drawn = password.isEmpty();
-        String first = drawn ? Passwords.random() : Passwords.check(password);
+        String first = drawn ? Passwords.random() : BadSetting.password("ADMIN_PASSWORD", password);
         users.save(User.builder().firstName("Administrator").lastName("Szkoły").email(User.normalizeEmail(email))
                 .password(encoder.encode(first)).role(Role.ADMIN).passwordChangeRequired(true).build());
         log.info("Created the administrator {}{}", email, drawn ? " with the temporary password " + first : "");

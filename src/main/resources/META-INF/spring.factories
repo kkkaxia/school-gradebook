@@ -1,0 +1,1 @@
+org.springframework.boot.diagnostics.FailureAnalyzer=pl.kzinchuk.edziennik.setup.BadSetting$Analyzer
