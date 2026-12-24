@@ -1,87 +1,97 @@
 package pl.kzinchuk.edziennik.service;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-import pl.kzinchuk.edziennik.dto.CreateGradeRequest;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
+import pl.kzinchuk.edziennik.dto.GradeChange;
+import pl.kzinchuk.edziennik.dto.GradeInfo;
+import pl.kzinchuk.edziennik.dto.GradeRequest;
 import pl.kzinchuk.edziennik.model.Grade;
-import pl.kzinchuk.edziennik.model.Student;
-import pl.kzinchuk.edziennik.model.Subject;
-import pl.kzinchuk.edziennik.model.Teacher;
 import pl.kzinchuk.edziennik.repository.GradeRepository;
+import pl.kzinchuk.edziennik.repository.LessonRepository;
 import pl.kzinchuk.edziennik.repository.StudentRepository;
 import pl.kzinchuk.edziennik.repository.SubjectRepository;
 import pl.kzinchuk.edziennik.repository.TeacherRepository;
+import pl.kzinchuk.edziennik.security.Access;
+import pl.kzinchuk.edziennik.security.LoggedUser;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
+@Validated
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class GradeService {
 
-    private final GradeRepository gradeRepository;
-    private final StudentRepository studentRepository;
-    private final SubjectRepository subjectRepository;
-    private final TeacherRepository teacherRepository;
+    private final GradeRepository grades;
+    private final StudentRepository students;
+    private final SubjectRepository subjects;
+    private final TeacherRepository teachers;
+    private final LessonRepository lessons;
+    private final Access access;
 
-    public Grade addGrade(CreateGradeRequest request) {
-        Student student = studentRepository.findById(request.getStudentId())
-                .orElseThrow(() -> new RuntimeException("Nie znaleziono ucznia o ID: " + request.getStudentId()));
-
-        Subject subject = subjectRepository.findById(request.getSubjectId())
-                .orElseThrow(() -> new RuntimeException("Nie znaleziono przedmiotu o ID: " + request.getSubjectId()));
-
-        Teacher teacher = teacherRepository.findById(request.getTeacherId())
-                .orElseThrow(() -> new RuntimeException("Nie znaleziono nauczyciela o ID: " + request.getTeacherId()));
-
-        Grade grade = Grade.builder()
-                .value(request.getValue())
-                .weight(request.getWeight())
-                .comment(request.getComment())
-                .student(student)
-                .subject(subject)
-                .teacher(teacher)
-                .build();
-
-        return gradeRepository.save(grade);
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<GradeInfo> all() {
+        return infos(grades.findAll());
     }
 
-    public List<Grade> getAllGrades() {
-        return gradeRepository.findAll();
+    /** Grades of a pupil. A teacher who does not supervise the class sees only the subjects taught to it. */
+    @PreAuthorize("@access.readStudent(#studentId)")
+    public List<GradeInfo> ofStudent(Long studentId) {
+        List<Grade> found = grades.findByStudentIdOrderByCreatedAt(studentId);
+        if (access.readWholeStudent(studentId)) {
+            return infos(found);
+        }
+        Long classId = students.findClassId(studentId).orElseThrow();
+        Set<Long> taught = lessons.findByTeacherUserId(LoggedUser.require().id()).stream()
+                .filter(l -> l.getSubject() != null && l.getSchoolClass().getId().equals(classId))
+                .map(l -> l.getSubject().getId()).collect(Collectors.toSet());
+        return infos(found.stream().filter(g -> taught.contains(g.getSubject().getId())).toList());
     }
 
-    public List<Grade> getGradesForStudent(Long studentId) {
-        return gradeRepository.findByStudentId(studentId);
+    @PreAuthorize("@access.teaches(#classId, #subjectId)")
+    public List<GradeInfo> ofClass(Long classId, Long subjectId) {
+        return infos(grades.findByStudentSchoolClassIdAndSubjectIdOrderByCreatedAt(classId, subjectId));
     }
 
-    public List<Grade> getGradesForStudentAndSubject(Long studentId, Long subjectId) {
-        // To wymagałoby metody w repozytorium: findByStudentIdAndSubjectId
-        // Ale możemy przefiltrować w Javie dla uproszczenia, lub dodać w GradeRepository:
-        // List<Grade> findByStudentIdAndSubjectId(Long studentId, Long subjectId);
-
-        // Użyjmy istniejącego findByStudentId i przefiltrujmy:
-        return gradeRepository.findByStudentId(studentId).stream()
-                .filter(g -> g.getSubject().getId().equals(subjectId))
-                .toList();
+    @Transactional
+    @PreAuthorize("@access.teachesStudent(#request.studentId(), #request.subjectId())")
+    public GradeInfo add(@Valid GradeRequest request) {
+        return GradeInfo.of(grades.save(Grade.builder()
+                .value(request.value())
+                .weight(request.weight())
+                .comment(request.comment())
+                .createdAt(LocalDateTime.now())
+                .student(students.getReferenceById(request.studentId()))
+                .subject(subjects.getReferenceById(request.subjectId()))
+                .teacher(teachers.findByUserId(LoggedUser.require().id()).orElseThrow())
+                .build()));
     }
 
-    public Grade updateGrade(Long id, CreateGradeRequest request) {
-        Grade grade = gradeRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Ocena nie istnieje"));
-
-        // Aktualizujemy dane
-        grade.setValue(request.getValue());
-        grade.setWeight(request.getWeight());
-        grade.setComment(request.getComment());
-
-        // --- NOWOŚĆ: Rejestrujemy moment edycji ---
+    @Transactional
+    @PreAuthorize("@access.editGrade(#gradeId)")
+    public GradeInfo update(Long gradeId, @Valid GradeChange change) {
+        Grade grade = grades.findById(gradeId).orElseThrow();
+        grade.setValue(change.value());
+        grade.setWeight(change.weight());
+        grade.setComment(change.comment());
         grade.setEditedAt(LocalDateTime.now());
-
-        return gradeRepository.save(grade);
+        return GradeInfo.of(grade);
     }
 
-    // USUWANIE OCENY
-    public void deleteGrade(Long id) {
-        gradeRepository.deleteById(id);
+    @Transactional
+    @PreAuthorize("@access.editGrade(#gradeId)")
+    public void delete(Long gradeId) {
+        grades.deleteById(gradeId);
+    }
+
+    private static List<GradeInfo> infos(List<Grade> grades) {
+        return grades.stream().map(GradeInfo::of).toList();
     }
 }
