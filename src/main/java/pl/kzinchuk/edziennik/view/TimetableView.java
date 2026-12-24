@@ -1,334 +1,188 @@
 package pl.kzinchuk.edziennik.view;
 
-import com.vaadin.flow.component.Component;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.button.ButtonVariant;
 import com.vaadin.flow.component.combobox.ComboBox;
-import com.vaadin.flow.component.dialog.Dialog;
 import com.vaadin.flow.component.html.Div;
 import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.html.H4;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
-import com.vaadin.flow.component.notification.Notification;
-import com.vaadin.flow.component.orderedlayout.FlexComponent;
-import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextField;
 import com.vaadin.flow.component.timepicker.TimePicker;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import jakarta.annotation.security.PermitAll;
-import pl.kzinchuk.edziennik.dto.CreateLessonRequest;
-import pl.kzinchuk.edziennik.model.*;
-import pl.kzinchuk.edziennik.security.SecurityService;
+import pl.kzinchuk.edziennik.dto.ClassInfo;
+import pl.kzinchuk.edziennik.dto.LessonInfo;
+import pl.kzinchuk.edziennik.dto.LessonRequest;
+import pl.kzinchuk.edziennik.dto.StudentInfo;
+import pl.kzinchuk.edziennik.dto.SubjectInfo;
+import pl.kzinchuk.edziennik.dto.TeacherInfo;
+import pl.kzinchuk.edziennik.security.LoggedUser;
+import pl.kzinchuk.edziennik.service.AccountService;
+import pl.kzinchuk.edziennik.service.ClassService;
 import pl.kzinchuk.edziennik.service.LessonService;
-import pl.kzinchuk.edziennik.service.SchoolClassService;
+import pl.kzinchuk.edziennik.service.ProfileService;
 import pl.kzinchuk.edziennik.service.SubjectService;
-import pl.kzinchuk.edziennik.service.TeacherService;
-import pl.kzinchuk.edziennik.service.UserService;
 
 import java.time.DayOfWeek;
 import java.time.LocalTime;
 import java.time.format.TextStyle;
 import java.util.List;
-import java.util.Locale;
-import java.util.stream.Collectors;
+import java.util.function.Function;
 
 @Route(value = "timetable", layout = MainLayout.class)
-@PageTitle("Plan Zajęć")
+@PageTitle("Plan zajęć | E-Dziennik")
 @PermitAll
 public class TimetableView extends VerticalLayout {
 
-    private final LessonService lessonService;
-    private final SchoolClassService classService;
-    private final SubjectService subjectService;
-    private final TeacherService teacherService;
-    private final SecurityService securityService;
-    private final UserService userService;
+    private static final int SCHOOL_DAYS = 5;
+    private static final int LESSON_MINUTES = 45;
+    private static final List<LocalTime> BELLS = List.of(LocalTime.of(8, 0), LocalTime.of(8, 55), LocalTime.of(9, 50),
+            LocalTime.of(10, 45), LocalTime.of(11, 45), LocalTime.of(12, 40), LocalTime.of(13, 35), LocalTime.of(14, 25));
 
-    private final HorizontalLayout timetableContainer = new HorizontalLayout();
-    private final ComboBox<SchoolClass> classSelector = new ComboBox<>("Wybierz klasę do edycji");
+    private final LessonService lessons;
+    private final ClassService classes;
+    private final SubjectService subjects;
+    private final AccountService accounts;
+    private final Div board = new Div();
 
-    private User currentUser;
-    private SchoolClass currentViewClass;
-    private Teacher currentViewTeacher;
-
-    public TimetableView(LessonService lessonService, SchoolClassService classService,
-                         SubjectService subjectService, TeacherService teacherService,
-                         SecurityService securityService, UserService userService) {
-        this.lessonService = lessonService;
-        this.classService = classService;
-        this.subjectService = subjectService;
-        this.teacherService = teacherService;
-        this.securityService = securityService;
-        this.userService = userService;
-
-        setSizeFull();
-        setSpacing(true);
-
-        currentUser = securityService.getAuthenticatedUser().orElseThrow();
-        buildHeader();
-
-        timetableContainer.setSizeFull();
-        timetableContainer.setSpacing(true);
-        add(timetableContainer);
-
-        initData();
-    }
-
-    private void buildHeader() {
-        HorizontalLayout header = new HorizontalLayout();
-        header.setWidthFull();
-        header.setAlignItems(FlexComponent.Alignment.BASELINE);
-
-        if (currentUser.getRole() == User.Role.ADMIN) {
-            classSelector.setItems(classService.getAllClasses());
-            classSelector.setItemLabelGenerator(SchoolClass::getName);
-            classSelector.addValueChangeListener(e -> {
-                if (e.getValue() != null) {
-                    currentViewClass = e.getValue();
-                    currentViewTeacher = null;
-                    refreshTimetable();
-                }
-            });
-            header.add(classSelector);
-        } else if (currentUser.getRole() == User.Role.TEACHER) {
-            header.add(new H3("Twój plan zajęć"));
-        } else {
-            header.add(new H3("Plan zajęć"));
-        }
-        add(header);
-    }
-
-    private void initData() {
-        if (currentUser.getRole() == User.Role.ADMIN) {
-            Notification.show("Wybierz klasę, aby zarządzać planem.", 3000, Notification.Position.MIDDLE);
-        } else if (currentUser.getRole() == User.Role.TEACHER) {
-            currentViewTeacher = userService.getTeacherProfile(currentUser.getId());
-            refreshTimetable();
-        } else if (currentUser.getRole() == User.Role.STUDENT) {
-            Student student = userService.getStudentProfile(currentUser.getId());
-            if (student != null && student.getSchoolClass() != null) {
-                currentViewClass = student.getSchoolClass();
-                refreshTimetable();
-            } else {
-                add(new H4("Nie jesteś przypisany do żadnej klasy."));
+    public TimetableView(LessonService lessons, ClassService classes, SubjectService subjects,
+                         AccountService accounts, ProfileService profile) {
+        this.lessons = lessons;
+        this.classes = classes;
+        this.subjects = subjects;
+        this.accounts = accounts;
+        board.addClassName("timetable");
+        switch (LoggedUser.require().role()) {
+            case ADMIN -> chooseClass();
+            case TEACHER -> {
+                add(new H3("Twój plan zajęć"));
+                show(lessons.ofTeacher(profile.teacher().id()), LessonInfo::className, null);
             }
-        } else if (currentUser.getRole() == User.Role.PARENT) {
-            Parent parent = userService.getParentProfile(currentUser.getId());
-            if (parent != null && !parent.getChildren().isEmpty()) {
-                Student firstChild = parent.getChildren().iterator().next();
-                if (firstChild.getSchoolClass() != null) {
-                    currentViewClass = firstChild.getSchoolClass();
-                    add(new H4("Plan zajęć: " + firstChild.getUser().getFirstName()));
-                    refreshTimetable();
-                }
-            } else {
-                add(new H4("Brak przypisanych dzieci lub klasy."));
-            }
+            case STUDENT -> showStudent(profile.student());
+            case PARENT -> chooseChild(profile.children());
         }
+        add(board);
     }
 
-    private void refreshTimetable() {
-        timetableContainer.removeAll();
+    private void chooseClass() {
+        ComboBox<ClassInfo> choice = new ComboBox<>("Klasa", classes.visible());
+        choice.setItemLabelGenerator(ClassInfo::name);
+        choice.addValueChangeListener(e -> showEditable(e.getValue()));
+        add(choice);
+        choice.getListDataView().getItems().findFirst().ifPresent(choice::setValue);
+    }
 
-        List<Lesson> lessons;
-        if (currentViewTeacher != null) {
-            lessons = lessonService.getTimetableForTeacher(currentViewTeacher.getId());
-        } else if (currentViewClass != null) {
-            lessons = lessonService.getTimetableForClass(currentViewClass.getId());
-        } else {
+    private void chooseChild(List<StudentInfo> children) {
+        ComboBox<StudentInfo> choice = new ComboBox<>("Dziecko", children);
+        choice.setItemLabelGenerator(StudentInfo::fullName);
+        Div title = new Div();
+        add(choice, title);
+        choice.addValueChangeListener(e -> {
+            board.removeAll();
+            if (e.getValue() != null && e.getValue().classId() != null) {
+                show(lessons.ofClass(e.getValue().classId()), LessonInfo::teacherName, null);
+            }
+        });
+        children.stream().findFirst().ifPresent(choice::setValue);
+    }
+
+    private void showStudent(StudentInfo student) {
+        if (student.classId() == null) {
+            add(new H3("Nie masz jeszcze przypisanej klasy."));
             return;
         }
+        add(new H3("Plan zajęć klasy " + student.className()));
+        show(lessons.ofClass(student.classId()), LessonInfo::teacherName, null);
+    }
 
-        for (int i = 1; i <= 5; i++) {
-            DayOfWeek day = DayOfWeek.of(i);
-            List<Lesson> dailyLessons = lessons.stream()
-                    .filter(l -> l.getDayOfWeek() == day)
-                    .collect(Collectors.toList());
-            timetableContainer.add(createDayColumn(day, dailyLessons));
+    private void showEditable(ClassInfo schoolClass) {
+        board.removeAll();
+        if (schoolClass != null) {
+            show(lessons.ofClass(schoolClass.id()), LessonInfo::teacherName, schoolClass);
         }
     }
 
-    private VerticalLayout createDayColumn(DayOfWeek day, List<Lesson> lessons) {
-        VerticalLayout column = new VerticalLayout();
-        column.setSpacing(true);
-        column.setPadding(false);
-        column.setWidth("20%");
-        column.getStyle().set("border-right", "1px solid #e0e0e0");
-
-        String plDayName = day.getDisplayName(TextStyle.FULL, new Locale("pl", "PL"));
-        H4 dayHeader = new H4(plDayName.substring(0, 1).toUpperCase() + plDayName.substring(1));
-        dayHeader.getStyle().set("text-align", "center").set("width", "100%").set("background-color", "#f5f5f5").set("padding", "10px 0");
-        column.add(dayHeader);
-
-        for (Lesson lesson : lessons) {
-            column.add(createLessonCard(lesson));
+    /** One column per day. The weekend appears only when it has lessons. */
+    private void show(List<LessonInfo> timetable, Function<LessonInfo, String> who, ClassInfo editedClass) {
+        board.removeAll();
+        for (DayOfWeek day : DayOfWeek.values()) {
+            List<LessonInfo> today = timetable.stream().filter(l -> l.dayOfWeek() == day).toList();
+            if (today.isEmpty() && day.getValue() > SCHOOL_DAYS) {
+                continue;
+            }
+            Div column = new Div(new H4(day.getDisplayName(TextStyle.FULL_STANDALONE, Ui.POLISH)));
+            column.addClassName("day");
+            today.forEach(lesson -> column.add(card(lesson, who.apply(lesson), editedClass)));
+            if (editedClass != null) {
+                Button add = new Button("Dodaj", VaadinIcon.PLUS.create(), e -> edit(editedClass, day, null));
+                add.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
+                column.add(add);
+            }
+            board.add(column);
         }
-
-        if (currentUser.getRole() == User.Role.ADMIN && currentViewClass != null) {
-            Button addBtn = new Button("Dodaj", VaadinIcon.PLUS.create());
-            addBtn.setWidthFull();
-            addBtn.addThemeVariants(ButtonVariant.LUMO_TERTIARY);
-            // Przekazujemy null jako lekcję do edycji -> tryb dodawania
-            addBtn.addClickListener(e -> openLessonDialog(day, null));
-            column.add(addBtn);
-        }
-
-        return column;
     }
 
-    private Component createLessonCard(Lesson lesson) {
-        Div card = new Div();
-        card.getStyle()
-                .set("background-color", "#ffffff")
-                .set("border", "1px solid #ddd")
-                .set("border-left", "5px solid #2c3e50")
-                .set("border-radius", "5px")
-                .set("padding", "10px")
-                .set("width", "100%")
-                .set("box-shadow", "0 2px 4px rgba(0,0,0,0.1)")
-                .set("position", "relative"); // Dla pozycjonowania przycisków
-
-        Span time = new Span(lesson.getStartTime() + " - " + lesson.getEndTime());
-        time.getStyle().set("font-size", "0.8em").set("color", "#666").set("display", "block");
-
-        String subjectName = (lesson.getSubject() != null) ? lesson.getSubject().getName() : "Inne";
-        Span subject = new Span(subjectName);
-        subject.getStyle().set("font-weight", "bold").set("font-size", "1.1em").set("display", "block");
-
-        Span info = new Span();
-        info.getStyle().set("font-size", "0.9em").set("color", "#444");
-
-        if (currentUser.getRole() == User.Role.TEACHER) {
-            info.setText(lesson.getSchoolClass().getName() + " (s. " + lesson.getClassroom() + ")");
-        } else {
-            String teacherName = lesson.getTeacher().getUser().getFirstName().charAt(0) + ". " + lesson.getTeacher().getUser().getLastName();
-            info.setText(teacherName + " (s. " + lesson.getClassroom() + ")");
+    private Div card(LessonInfo lesson, String who, ClassInfo editedClass) {
+        Span time = new Span(lesson.startTime() + " - " + lesson.endTime());
+        time.addClassName("time");
+        Span subject = new Span(lesson.subjectName() == null ? "Inne zajęcia" : lesson.subjectName());
+        subject.addClassName("subject");
+        Div card = new Div(time, subject, new Span(who + (lesson.classroom() == null || lesson.classroom().isBlank()
+                ? "" : ", s. " + lesson.classroom())));
+        card.addClassName("lesson");
+        if (editedClass != null) {
+            card.add(Ui.rowButtons(() -> edit(editedClass, lesson.dayOfWeek(), lesson),
+                    () -> Ui.confirmDelete("Usunąć lekcję?", () -> {
+                        lessons.delete(lesson.id());
+                        showEditable(editedClass);
+                    })));
         }
-
-        card.add(time, subject, info);
-
-        // PRZYCISKI EDYCJI I USUWANIA (Dla Admina)
-        if (currentUser.getRole() == User.Role.ADMIN) {
-            HorizontalLayout actions = new HorizontalLayout();
-            actions.getStyle().set("position", "absolute").set("top", "5px").set("right", "5px");
-            actions.setSpacing(false);
-
-            Button editBtn = new Button(VaadinIcon.PENCIL.create(), e ->
-                    openLessonDialog(lesson.getDayOfWeek(), lesson)); // Tryb edycji
-            editBtn.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY_INLINE);
-            editBtn.getStyle().set("color", "blue").set("margin-right", "8px");
-
-            Button deleteBtn = new Button(VaadinIcon.CLOSE_SMALL.create(), e -> {
-                lessonService.deleteLesson(lesson.getId());
-                refreshTimetable();
-                Notification.show("Usunięto lekcję");
-            });
-            deleteBtn.addThemeVariants(ButtonVariant.LUMO_SMALL, ButtonVariant.LUMO_TERTIARY_INLINE);
-            deleteBtn.getStyle().set("color", "red");
-
-            actions.add(editBtn, deleteBtn);
-            card.add(actions);
-        }
-
         return card;
     }
 
-    // --- OKNO DODAWANIA / EDYCJI LEKCJI ---
-    private void openLessonDialog(DayOfWeek day, Lesson lessonToEdit) {
-        boolean isEditMode = (lessonToEdit != null);
-        Dialog dialog = new Dialog();
-        dialog.setHeaderTitle(isEditMode ? "Edytuj lekcję" : "Dodaj lekcję: " + day.getDisplayName(TextStyle.FULL, new Locale("pl", "PL")));
-
-        ComboBox<String> timeSlotCombo = new ComboBox<>("Wybierz godzinę lekcyjną");
-        timeSlotCombo.setItems(
-                "08:00 - 08:45", "08:55 - 09:40", "09:50 - 10:35",
-                "10:45 - 11:30", "11:45 - 12:30", "12:40 - 13:25",
-                "13:35 - 14:20", "14:25 - 15:10"
-        );
-
-        TimePicker startPicker = new TimePicker("Start");
-        TimePicker endPicker = new TimePicker("Koniec");
-
-        // Wypełnianie danymi przy edycji
-        if (isEditMode) {
-            startPicker.setValue(lessonToEdit.getStartTime());
-            endPicker.setValue(lessonToEdit.getEndTime());
-        }
-
-        timeSlotCombo.addValueChangeListener(e -> {
+    private void edit(ClassInfo schoolClass, DayOfWeek day, LessonInfo lesson) {
+        TimePicker start = new TimePicker("Początek");
+        TimePicker end = new TimePicker("Koniec");
+        start.setLocale(Ui.POLISH);
+        end.setLocale(Ui.POLISH);
+        ComboBox<LocalTime> bell = new ComboBox<>("Godzina lekcyjna", BELLS);
+        bell.setItemLabelGenerator(t -> (BELLS.indexOf(t) + 1) + ". " + t + " - " + t.plusMinutes(LESSON_MINUTES));
+        bell.addValueChangeListener(e -> {
             if (e.getValue() != null) {
-                String[] parts = e.getValue().split(" - ");
-                startPicker.setValue(LocalTime.parse(parts[0]));
-                endPicker.setValue(LocalTime.parse(parts[1]));
+                start.setValue(e.getValue());
+                end.setValue(e.getValue().plusMinutes(LESSON_MINUTES));
             }
         });
-
-        ComboBox<Subject> subjectCombo = new ComboBox<>("Przedmiot");
-        subjectCombo.setItems(subjectService.getAllSubjects());
-        subjectCombo.setItemLabelGenerator(Subject::getName);
-        if (isEditMode && lessonToEdit.getSubject() != null) {
-            subjectCombo.setValue(lessonToEdit.getSubject());
+        ComboBox<SubjectInfo> subject = new ComboBox<>("Przedmiot", subjects.all());
+        subject.setItemLabelGenerator(SubjectInfo::name);
+        subject.setClearButtonVisible(true);
+        ComboBox<TeacherInfo> teacher = new ComboBox<>("Nauczyciel", accounts.teachers());
+        teacher.setItemLabelGenerator(TeacherInfo::fullName);
+        TextField classroom = new TextField("Sala");
+        if (lesson != null) {
+            start.setValue(lesson.startTime());
+            end.setValue(lesson.endTime());
+            subject.getListDataView().getItems().filter(s -> s.id().equals(lesson.subjectId()))
+                    .findFirst().ifPresent(subject::setValue);
+            teacher.getListDataView().getItems().filter(t -> t.id().equals(lesson.teacherId()))
+                    .findFirst().ifPresent(teacher::setValue);
+            classroom.setValue(lesson.classroom() == null ? "" : lesson.classroom());
         }
-
-        ComboBox<Teacher> teacherCombo = new ComboBox<>("Nauczyciel");
-        teacherCombo.setItems(teacherService.getAllTeachers());
-        teacherCombo.setItemLabelGenerator(t -> t.getUser().getFirstName() + " " + t.getUser().getLastName());
-        if (isEditMode) {
-            teacherCombo.setValue(lessonToEdit.getTeacher());
-        }
-
-        TextField classroomField = new TextField("Sala (np. 12)");
-        if (isEditMode) {
-            classroomField.setValue(lessonToEdit.getClassroom());
-        }
-
-        Button saveButton = new Button("Zapisz", e -> {
-            try {
-                if (startPicker.getValue() == null || endPicker.getValue() == null || teacherCombo.getValue() == null) {
-                    Notification.show("Uzupełnij godzinę i nauczyciela");
-                    return;
-                }
-
-                CreateLessonRequest req = new CreateLessonRequest();
-                req.setClassId(currentViewClass.getId());
-                req.setDayOfWeek(day.name());
-                req.setStartTime(startPicker.getValue());
-                req.setEndTime(endPicker.getValue());
-                req.setTeacherId(teacherCombo.getValue().getId());
-                req.setClassroom(classroomField.getValue());
-
-                if (subjectCombo.getValue() != null) {
-                    req.setSubjectId(subjectCombo.getValue().getId());
-                } else {
-                    req.setSubjectId(null);
-                }
-
-                if (isEditMode) {
-                    lessonService.updateLesson(lessonToEdit.getId(), req);
-                    Notification.show("Zaktualizowano lekcję");
-                } else {
-                    lessonService.addLesson(req);
-                    Notification.show("Dodano lekcję");
-                }
-
-                refreshTimetable();
-                dialog.close();
-            } catch (Exception ex) {
-                Notification.show("Błąd: " + ex.getMessage(), 5000, Notification.Position.MIDDLE);
+        String dayName = day.getDisplayName(TextStyle.FULL_STANDALONE, Ui.POLISH);
+        Ui.form((lesson == null ? "Nowa lekcja: " : "Zmiana lekcji: ") + dayName, "Zapisano lekcję", () -> {
+            LessonRequest request = new LessonRequest(day, start.getValue(), end.getValue(), classroom.getValue(),
+                    schoolClass.id(), subject.getValue() == null ? null : subject.getValue().id(),
+                    teacher.getValue() == null ? null : teacher.getValue().id());
+            if (lesson == null) {
+                lessons.add(request);
+            } else {
+                lessons.update(lesson.id(), request);
             }
-        });
-        saveButton.addThemeVariants(ButtonVariant.LUMO_PRIMARY);
-
-        VerticalLayout layout = new VerticalLayout(timeSlotCombo,
-                new HorizontalLayout(startPicker, endPicker),
-                subjectCombo, teacherCombo, classroomField);
-        layout.setPadding(false);
-
-        dialog.add(layout);
-        dialog.getFooter().add(new Button("Anuluj", e -> dialog.close()), saveButton);
-        dialog.open();
+            showEditable(schoolClass);
+        }, bell, start, end, subject, teacher, classroom);
     }
 }

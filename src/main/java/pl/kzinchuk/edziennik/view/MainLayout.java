@@ -4,6 +4,7 @@ import com.vaadin.flow.component.applayout.AppLayout;
 import com.vaadin.flow.component.applayout.DrawerToggle;
 import com.vaadin.flow.component.button.Button;
 import com.vaadin.flow.component.html.H1;
+import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.icon.VaadinIcon;
 import com.vaadin.flow.component.orderedlayout.FlexComponent;
 import com.vaadin.flow.component.orderedlayout.HorizontalLayout;
@@ -12,92 +13,57 @@ import com.vaadin.flow.component.sidenav.SideNav;
 import com.vaadin.flow.component.sidenav.SideNavItem;
 import com.vaadin.flow.router.BeforeEnterEvent;
 import com.vaadin.flow.router.BeforeEnterObserver;
-import com.vaadin.flow.theme.lumo.LumoUtility;
-import pl.kzinchuk.edziennik.model.User;
-import pl.kzinchuk.edziennik.security.SecurityService;
+import com.vaadin.flow.spring.security.AuthenticationContext;
+import jakarta.annotation.security.PermitAll;
+import pl.kzinchuk.edziennik.security.LoggedUser;
 
+/** The bar at the top and the menu of the logged-in role. */
+@PermitAll
 public class MainLayout extends AppLayout implements BeforeEnterObserver {
 
-    private final SecurityService securityService;
-
-    public MainLayout(SecurityService securityService) {
-        this.securityService = securityService;
-        createHeader();
-        createDrawer();
+    public MainLayout(AuthenticationContext authentication) {
+        H1 title = new H1("E-Dziennik");
+        title.addClassName("app-title");
+        Span name = new Span(LoggedUser.current().map(LoggedUser::fullName).orElse(""));
+        name.addClassName("user-name");
+        HorizontalLayout bar = new HorizontalLayout(new DrawerToggle(), title, name,
+                new Button("Wyloguj", VaadinIcon.SIGN_OUT.create(), e -> authentication.logout()));
+        bar.addClassName("bar");
+        bar.setWidthFull();
+        bar.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
+        bar.expand(title);
+        addToNavbar(bar);
+        addToDrawer(new Scroller(menu()));
     }
 
-    private void createHeader() {
-        H1 logo = new H1("E-Dziennik");
-        logo.addClassNames(LumoUtility.FontSize.LARGE, LumoUtility.Margin.MEDIUM);
-
-        // Przycisk wylogowania
-        Button logout = new Button("Wyloguj", e -> securityService.logout());
-
-        HorizontalLayout header = new HorizontalLayout(new DrawerToggle(), logo, logout);
-        header.setDefaultVerticalComponentAlignment(FlexComponent.Alignment.CENTER);
-        header.expand(logo);
-        header.setWidthFull();
-        header.addClassNames(LumoUtility.Padding.Vertical.NONE, LumoUtility.Padding.Horizontal.MEDIUM);
-
-        addToNavbar(header);
-    }
-
-    private void createDrawer() {
-        // Sprawdzamy, kim jest użytkownik, żeby pokazać odpowiednie menu
-        User user = securityService.getAuthenticatedUser().orElse(null);
-
-        SideNav nav = new SideNav();
-
-        // Link do strony głównej
-        nav.addItem(new SideNavItem("Start", HomeView.class, VaadinIcon.HOME.create()));
-        nav.addItem(new SideNavItem("Plan Zajęć", TimetableView.class, VaadinIcon.CALENDAR.create()));
-
-        // MENU TYLKO DLA ADMINA
-        if (user != null && user.getRole() == User.Role.ADMIN) {
-            SideNavItem adminSection = new SideNavItem("Administracja");
-            adminSection.setPrefixComponent(VaadinIcon.TOOLS.create());
-
-            // Tutaj dodamy widok, który zaraz stworzymy
-            adminSection.addItem(new SideNavItem("Użytkownicy", AdminUserView.class, VaadinIcon.USERS.create()));
-
-
-            adminSection.addItem(new SideNavItem("Klasy", AdminClassView.class, VaadinIcon.ACADEMY_CAP.create()));
-             adminSection.addItem(new SideNavItem("Przedmioty", AdminSubjectView.class, VaadinIcon.BOOK.create()));
-            adminSection.addItem(new SideNavItem("Import/Eksport", AdminDataView.class, VaadinIcon.DATABASE.create()));
-            nav.addItem(adminSection);
-        }
-
-        // MENU DLA NAUCZYCIELA
-        if (user != null && user.getRole() == User.Role.TEACHER) {
-            SideNavItem teacherSection = new SideNavItem("Nauczyciel");
-            teacherSection.setPrefixComponent(VaadinIcon.NOTEBOOK.create());
-
-            teacherSection.addItem(new SideNavItem("Dziennik Lekcyjny", TeacherJournalView.class, VaadinIcon.EDIT.create()));
-
-            nav.addItem(teacherSection);
-        }
-
-        // MENU DLA UCZNIA
-        if (user != null && user.getRole() == User.Role.STUDENT) {
-            nav.addItem(new SideNavItem("Moje Dane", StudentView.class, VaadinIcon.USER.create()));
-        }
-
-        // MENU DLA RODZICA
-        if (user != null && user.getRole() == User.Role.PARENT) {
-            nav.addItem(new SideNavItem("Moje Dzieci", ParentView.class, VaadinIcon.FAMILY.create()));
-        }
-
-        // Dodajemy menu do paska bocznego (scroller pozwala przewijać, jak menu jest długie)
-        addToDrawer(new Scroller(nav));
+    private static SideNav menu() {
+        SideNav menu = new SideNav();
+        menu.addItem(new SideNavItem("Start", HomeView.class, VaadinIcon.HOME.create()),
+                new SideNavItem("Plan zajęć", TimetableView.class, VaadinIcon.CALENDAR.create()));
+        LoggedUser.current().map(LoggedUser::role).ifPresent(role -> {
+            switch (role) {
+                case ADMIN -> menu.addItem(
+                        new SideNavItem("Użytkownicy", AdminAccountView.class, VaadinIcon.USERS.create()),
+                        new SideNavItem("Klasy", AdminClassView.class, VaadinIcon.ACADEMY_CAP.create()),
+                        new SideNavItem("Przedmioty", AdminSubjectView.class, VaadinIcon.BOOK.create()),
+                        new SideNavItem("Import i eksport", AdminDataView.class, VaadinIcon.DATABASE.create()));
+                case TEACHER -> menu.addItem(
+                        new SideNavItem("Dziennik", JournalView.class, VaadinIcon.EDIT.create()),
+                        new SideNavItem("Moja klasa", SupervisorView.class, VaadinIcon.GROUP.create()));
+                case STUDENT -> menu.addItem(
+                        new SideNavItem("Moje dane", StudentView.class, VaadinIcon.USER.create()));
+                case PARENT -> menu.addItem(
+                        new SideNavItem("Moje dzieci", ParentView.class, VaadinIcon.FAMILY.create()));
+            }
+        });
+        menu.addItem(new SideNavItem("Zmień hasło", ChangePasswordView.class, VaadinIcon.KEY.create()));
+        return menu;
     }
 
     @Override
     public void beforeEnter(BeforeEnterEvent event) {
-        User user = securityService.getAuthenticatedUser().orElse(null);
-        if (user != null && user.isPasswordChangeRequired()) {
-            if (!event.getNavigationTarget().equals(ChangePasswordView.class)) {
-                event.forwardTo(ChangePasswordView.class);
-            }
+        if (LoggedUser.current().filter(LoggedUser::mustChangePassword).isPresent()) {
+            event.forwardTo(ChangePasswordView.class);
         }
     }
 }
