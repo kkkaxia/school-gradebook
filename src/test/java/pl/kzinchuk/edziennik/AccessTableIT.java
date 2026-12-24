@@ -38,8 +38,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * Sends every REST request as every role and compares the status with access-table.csv, which was written by hand.
  *
- * <p>"Own" columns aim at records of the person who asks, "other" columns at records of another class. The column
- * v1_pupil holds the answers of version 1.0.0 to a pupil who aimed at somebody else's data.
+ * <p>"Own" columns aim at records of the person who asks, "other" columns at records of another class.
+ *
+ * <p>The column v1_pupil is a record, and nothing here can check it. Version 1.0.0 was started with PostgreSQL 17, a
+ * pupil logged in and sent the same 41 requests about other people, and the statuses were written down.
  */
 class AccessTableIT extends DatabaseTest {
 
@@ -73,7 +75,6 @@ class AccessTableIT extends DatabaseTest {
     void countsQuotedInTheReadme() {
         assertThat(rows()).hasSize(41);
         assertThat(cells()).hasSize(328);
-        assertThat(allowed("v1_pupil")).isEqualTo(41);
         assertThat(allowed("admin")).isEqualTo(32);
         assertThat(allowed("teacher_own")).isEqualTo(17);
         assertThat(allowed("teacher_other")).isEqualTo(3);
@@ -82,6 +83,12 @@ class AccessTableIT extends DatabaseTest {
         assertThat(allowed("parent_own")).isEqualTo(5);
         assertThat(allowed("parent_other")).isZero();
         assertThat(allowed("anonymous")).isZero();
+    }
+
+    /** Only the picture in the README is guarded here. The statuses come from the file, not from version 1.0.0. */
+    @Test
+    void recordOfTheOldVersionIsComplete() {
+        assertThat(allowed("v1_pupil")).isEqualTo(41);
     }
 
     /** A new endpoint has to be added to the table. */
