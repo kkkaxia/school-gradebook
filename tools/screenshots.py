@@ -93,7 +93,7 @@ def screens(browser: Browser, base: str) -> None:
 def grade_story(browser: Browser, base: str) -> None:
     """A teacher gives a grade, the pupil sees it."""
     recorder = Recorder()
-    page = log_in(browser, base, "teacher", recorder)
+    page = log_in(browser, base, "teacher")
     open_page(page, "Dziennik")
     recorder.add(page, 1800)
     page.get_by_role("button", name="Nowa ocena: Zofia Brzoza").click()
