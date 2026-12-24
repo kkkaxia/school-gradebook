@@ -1,8 +1,17 @@
 package pl.kzinchuk.edziennik.model;
 
-import jakarta.persistence.*;
-import lombok.*;
-import org.hibernate.annotations.CreationTimestamp;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -10,37 +19,29 @@ import java.time.LocalDateTime;
 @Entity
 @Getter
 @Setter
+@Builder
 @NoArgsConstructor
 @AllArgsConstructor
-@Builder
 public class Homework {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(columnDefinition = "TEXT")
-    private String description; // np. "Zadania 1-5 str. 40"
-
-    private LocalDate deadline; // Termin oddania (np. 2025-12-10)
-
-    // --- AUDIT LOG ---
-    @CreationTimestamp
-    @Column(updatable = false)
+    private String description;
+    private LocalDate deadline;
     private LocalDateTime createdAt;
-
     private LocalDateTime editedAt;
 
-    // --- RELACJE ---
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "class_id")
-    private SchoolClass schoolClass; // Dla kogo (cała klasa)
+    private SchoolClass schoolClass;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "subject_id")
-    private Subject subject; // Z czego (Matematyka)
+    private Subject subject;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "teacher_id")
-    private Teacher teacher; // Kto zadał
+    private Teacher teacher;
 }

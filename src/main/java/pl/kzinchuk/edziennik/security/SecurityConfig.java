@@ -1,48 +1,57 @@
 package pl.kzinchuk.edziennik.security;
 
-import com.vaadin.flow.spring.security.VaadinWebSecurity;
+import com.vaadin.flow.spring.security.VaadinSecurityConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.SecurityFilterChain;
 import pl.kzinchuk.edziennik.view.LoginView;
 
-@EnableWebSecurity
 @Configuration
-public class SecurityConfig extends VaadinWebSecurity {
+@EnableWebSecurity
+@EnableMethodSecurity
+class SecurityConfig {
 
-    @Override
-    protected void configure(HttpSecurity http) throws Exception {
-        // 1. Konfiguracja wyjątków (co ma być dostępne BEZ logowania)
-        http.authorizeHttpRequests(auth -> auth
-                .requestMatchers(new AntPathRequestMatcher("/images/*.png")).permitAll()
-
-                // Swagger UI v3 (SpringDoc)
-                .requestMatchers(new AntPathRequestMatcher("/swagger-ui/**")).permitAll()
-                .requestMatchers(new AntPathRequestMatcher("/swagger-ui.html")).permitAll()
-                .requestMatchers(new AntPathRequestMatcher("/v3/api-docs/**")).permitAll()
-
-                // Opcjonalnie: H2 Console (jeśli używasz)
-                .requestMatchers(new AntPathRequestMatcher("/h2-console/**")).permitAll()
-        );
-
-        // 2. Wyłączenie CSRF dla API (żeby Swagger mógł wysyłać requesty)
-        http.csrf(csrf -> csrf.ignoringRequestMatchers(new AntPathRequestMatcher("/api/**")));
-
-        // 3. Ważne: Super.configure na końcu – to tu Vaadin zapina swoje zabezpieczenia
-        super.configure(http);
-
-        // 4. Ustawiamy widok logowania
-        setLoginView(http, LoginView.class);
+    /**
+     * The REST API works without CSRF tokens. A browser that remembers the Basic password would add it also to a request
+     * started by a foreign page, but such a page cannot change anything: a plain form is refused with 415, because only
+     * JSON is read, and for JSON, PUT or DELETE the browser first asks for a CORS permission, which is never given.
+     */
+    @Bean
+    @Order(1)
+    SecurityFilterChain api(HttpSecurity http) {
+        return http.securityMatcher("/api/**")
+                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+                .httpBasic(basic -> basic.authenticationEntryPoint((request, response, error) -> {
+                    response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Basic realm=\"gradebook\"");
+                    response.setStatus(HttpStatus.UNAUTHORIZED.value());
+                }))
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(AbstractHttpConfigurer::disable)
+                .build();
     }
 
-    // Metodę configure(WebSecurity web) usuwamy całkowicie - requestMatchers powyżej wystarczą.
+    @Bean
+    @Order(2)
+    SecurityFilterChain screens(HttpSecurity http) {
+        return http.authorizeHttpRequests(requests -> requests
+                        .requestMatchers("/gradebook.css", "/actuator/health").permitAll()
+                        .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll())
+                .with(VaadinSecurityConfigurer.vaadin(), vaadin -> vaadin.loginView(LoginView.class))
+                .build();
+    }
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
+    PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 }

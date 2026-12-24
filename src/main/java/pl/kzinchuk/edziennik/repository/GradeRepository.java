@@ -1,14 +1,22 @@
 package pl.kzinchuk.edziennik.repository;
 
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 import pl.kzinchuk.edziennik.model.Grade;
 
 import java.util.List;
 
-@Repository
 public interface GradeRepository extends JpaRepository<Grade, Long> {
-    List<Grade> findByStudentId(Long studentId);
+
+    @Override
+    @EntityGraph(attributePaths = {"student", "subject", "teacher.user"})
+    List<Grade> findAll();
+
+    @EntityGraph(attributePaths = {"student", "subject", "teacher.user"})
+    List<Grade> findByStudentIdOrderByCreatedAt(Long studentId);
+
+    @EntityGraph(attributePaths = {"student", "subject", "teacher.user"})
+    List<Grade> findByStudentSchoolClassIdAndSubjectIdOrderByCreatedAt(Long classId, Long subjectId);
 
     boolean existsByTeacherId(Long teacherId);
 

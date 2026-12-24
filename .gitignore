@@ -1,34 +1,19 @@
-node_modules
-HELP.md
 target/
-.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
+!.mvn/wrapper/maven-wrapper.jar
+.env
 
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
+# Vaadin
+node_modules/
+frontend/generated/
+src/main/frontend/generated/
+vite.generated.ts
 
-### IntelliJ IDEA ###
-.idea
-*.iws
+# Editors and system
+.idea/
 *.iml
-*.ipr
-
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
-
-### VS Code ###
 .vscode/
+.DS_Store
+
+# Python scripts in tools
+__pycache__/
+.ruff_cache/

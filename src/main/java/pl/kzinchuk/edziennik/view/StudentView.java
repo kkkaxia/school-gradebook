@@ -1,42 +1,21 @@
 package pl.kzinchuk.edziennik.view;
 
+import com.vaadin.flow.component.html.H3;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import jakarta.annotation.security.RolesAllowed;
-import pl.kzinchuk.edziennik.model.Student;
-import pl.kzinchuk.edziennik.security.SecurityService;
-import pl.kzinchuk.edziennik.service.*;
+import pl.kzinchuk.edziennik.dto.StudentInfo;
+import pl.kzinchuk.edziennik.service.ProfileService;
 
 @Route(value = "student/dashboard", layout = MainLayout.class)
-@PageTitle("Panel Ucznia")
+@PageTitle("Moje dane | E-Dziennik")
 @RolesAllowed("STUDENT")
-// ... importy ...
 public class StudentView extends VerticalLayout {
 
-    private final StudentService studentService; // Dodaj pole
-
-    public StudentView(SecurityService securityService,
-                       UserService userService,
-                       LessonService lessonService,
-                       GradeService gradeService,
-                       AttendanceService attendanceService,
-                       HomeworkService homeworkService,
-                       NoteService noteService,
-                       StudentService studentService) { // Wstrzyknij tutaj
-
-        this.studentService = studentService; // Przypisz
-        setSizeFull();
-
-        var user = securityService.getAuthenticatedUser().orElseThrow();
-        Student student = userService.getStudentProfile(user.getId());
-
-        if (student == null) {
-            add("Błąd profilu ucznia.");
-            return;
-        }
-
-        // Przekazujemy studentService do konstruktora Dashboardu
-        add(new StudentDashboard(student, lessonService, gradeService, attendanceService, homeworkService, noteService, studentService));
+    public StudentView(ProfileService profile, StudentPanel panel) {
+        StudentInfo student = profile.student();
+        add(new H3(student.fullName() + (student.className() == null ? "" : ", klasa " + student.className())),
+                panel.of(student));
     }
 }

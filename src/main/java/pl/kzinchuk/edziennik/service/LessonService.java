@@ -1,140 +1,93 @@
 package pl.kzinchuk.edziennik.service;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-import pl.kzinchuk.edziennik.dto.CreateLessonRequest;
-import pl.kzinchuk.edziennik.model.*;
-import pl.kzinchuk.edziennik.repository.*;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.validation.annotation.Validated;
+import pl.kzinchuk.edziennik.dto.LessonInfo;
+import pl.kzinchuk.edziennik.dto.LessonRequest;
+import pl.kzinchuk.edziennik.model.Lesson;
+import pl.kzinchuk.edziennik.repository.LessonRepository;
+import pl.kzinchuk.edziennik.repository.SchoolClassRepository;
+import pl.kzinchuk.edziennik.repository.SubjectRepository;
+import pl.kzinchuk.edziennik.repository.TeacherRepository;
 
-import java.time.DayOfWeek;
-import java.time.LocalTime;
 import java.util.List;
 
 @Service
+@Validated
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class LessonService {
 
-    private final LessonRepository lessonRepository;
-    private final SchoolClassRepository schoolClassRepository;
-    private final SubjectRepository subjectRepository;
-    private final TeacherRepository teacherRepository;
+    private final LessonRepository lessons;
+    private final SchoolClassRepository classes;
+    private final SubjectRepository subjects;
+    private final TeacherRepository teachers;
 
-    // --- POBIERANIE PLANU ---
-
-    public List<Lesson> getTimetableForClass(Long classId) {
-        return lessonRepository.findBySchoolClassIdOrderByDayOfWeekAscStartTimeAsc(classId);
+    @PreAuthorize("@access.readClass(#classId)")
+    public List<LessonInfo> ofClass(Long classId) {
+        return timetable(lessons.findBySchoolClassId(classId));
     }
 
-    public List<Lesson> getTimetableForTeacher(Long teacherId) {
-        return lessonRepository.findByTeacherIdOrderByDayOfWeekAscStartTimeAsc(teacherId);
+    @PreAuthorize("hasRole('ADMIN') or @access.isTeacher(#teacherId)")
+    public List<LessonInfo> ofTeacher(Long teacherId) {
+        return timetable(lessons.findByTeacherId(teacherId));
     }
 
-    // --- TWORZENIE ---
-
-    public Lesson addLesson(CreateLessonRequest request) {
-        SchoolClass schoolClass = schoolClassRepository.findById(request.getClassId())
-                .orElseThrow(() -> new RuntimeException("Klasa nie istnieje"));
-
-        Teacher teacher = teacherRepository.findById(request.getTeacherId())
-                .orElseThrow(() -> new RuntimeException("Nauczyciel nie istnieje"));
-
-        DayOfWeek dayEnum;
-        try {
-            dayEnum = DayOfWeek.valueOf(request.getDayOfWeek());
-        } catch (Exception e) {
-            throw new RuntimeException("Niepoprawny dzień: " + request.getDayOfWeek());
-        }
-
-        // Walidacja konfliktów (dla nowej lekcji sprawdzamy wszystko)
-        validateConflicts(request, dayEnum, null);
-
-        Subject subject = null;
-        if (request.getSubjectId() != null) {
-            subject = subjectRepository.findById(request.getSubjectId())
-                    .orElseThrow(() -> new RuntimeException("Przedmiot nie istnieje"));
-        }
-
-        Lesson lesson = Lesson.builder()
-                .dayOfWeek(dayEnum)
-                .startTime(request.getStartTime())
-                .endTime(request.getEndTime())
-                .classroom(request.getClassroom())
-                .schoolClass(schoolClass)
-                .subject(subject)
-                .teacher(teacher)
-                .build();
-
-        return lessonRepository.save(lesson);
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public LessonInfo add(@Valid LessonRequest request) {
+        return save(new Lesson(), request);
     }
 
-    // --- EDYCJA (NOWOŚĆ) ---
-
-    public Lesson updateLesson(Long id, CreateLessonRequest request) {
-        Lesson lesson = lessonRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Lekcja nie istnieje"));
-
-        SchoolClass schoolClass = schoolClassRepository.findById(request.getClassId())
-                .orElseThrow(() -> new RuntimeException("Klasa nie istnieje"));
-
-        Teacher teacher = teacherRepository.findById(request.getTeacherId())
-                .orElseThrow(() -> new RuntimeException("Nauczyciel nie istnieje"));
-
-        DayOfWeek dayEnum;
-        try {
-            dayEnum = DayOfWeek.valueOf(request.getDayOfWeek());
-        } catch (Exception e) {
-            throw new RuntimeException("Niepoprawny dzień: " + request.getDayOfWeek());
-        }
-
-        // Walidacja konfliktów (DLA EDYCJI: przekazujemy ID lekcji, którą ignorujemy)
-        validateConflicts(request, dayEnum, id);
-
-        Subject subject = null;
-        if (request.getSubjectId() != null) {
-            subject = subjectRepository.findById(request.getSubjectId())
-                    .orElseThrow(() -> new RuntimeException("Przedmiot nie istnieje"));
-        }
-
-        // Aktualizacja pól
-        lesson.setDayOfWeek(dayEnum);
-        lesson.setStartTime(request.getStartTime());
-        lesson.setEndTime(request.getEndTime());
-        lesson.setClassroom(request.getClassroom());
-        lesson.setSchoolClass(schoolClass);
-        lesson.setSubject(subject);
-        lesson.setTeacher(teacher);
-
-        return lessonRepository.save(lesson);
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public LessonInfo update(Long lessonId, @Valid LessonRequest request) {
+        return save(lessons.findById(lessonId).orElseThrow(() -> Problem.notFound("lekcja")), request);
     }
 
-    public void deleteLesson(Long id) {
-        lessonRepository.deleteById(id);
+    @Transactional
+    @PreAuthorize("hasRole('ADMIN')")
+    public void delete(Long lessonId) {
+        lessons.delete(lessons.findById(lessonId).orElseThrow(() -> Problem.notFound("lekcja")));
     }
 
-    // --- Metoda pomocnicza do walidacji (obsługuje dodawanie i edycję) ---
-    private void validateConflicts(CreateLessonRequest request, DayOfWeek day, Long ignoreLessonId) {
-        // 1. Sprawdzamy Nauczyciela
-        List<Lesson> teacherLessons = lessonRepository.findByTeacherIdAndDayOfWeek(request.getTeacherId(), day);
-        // Jeśli edytujemy, usuwamy z listy "siebie samego", żeby nie było fałszywego alarmu
-        if (ignoreLessonId != null) {
-            teacherLessons.removeIf(l -> l.getId().equals(ignoreLessonId));
+    private LessonInfo save(Lesson lesson, LessonRequest request) {
+        if (!request.endTime().isAfter(request.startTime())) {
+            throw Problem.invalid("Lekcja musi się kończyć po rozpoczęciu");
         }
-        checkForConflicts(teacherLessons, request.getStartTime(), request.getEndTime(), "Nauczyciel ma już zajęcia!");
+        checkFree(lesson, request, "Nauczyciel ma już zajęcia",
+                lessons.findByTeacherIdAndDayOfWeek(request.teacherId(), request.dayOfWeek()));
+        checkFree(lesson, request, "Klasa ma już lekcję",
+                lessons.findBySchoolClassIdAndDayOfWeek(request.classId(), request.dayOfWeek()));
 
-        // 2. Sprawdzamy Klasę
-        List<Lesson> classLessons = lessonRepository.findBySchoolClassIdAndDayOfWeek(request.getClassId(), day);
-        if (ignoreLessonId != null) {
-            classLessons.removeIf(l -> l.getId().equals(ignoreLessonId));
-        }
-        checkForConflicts(classLessons, request.getStartTime(), request.getEndTime(), "Ta klasa ma już lekcję!");
+        lesson.setDayOfWeek(request.dayOfWeek());
+        lesson.setStartTime(request.startTime());
+        lesson.setEndTime(request.endTime());
+        lesson.setClassroom(request.classroom());
+        lesson.setSchoolClass(classes.findById(request.classId()).orElseThrow(() -> Problem.notFound("klasa")));
+        lesson.setTeacher(teachers.findById(request.teacherId()).orElseThrow(() -> Problem.notFound("nauczyciel")));
+        lesson.setSubject(request.subjectId() == null ? null
+                : subjects.findById(request.subjectId()).orElseThrow(() -> Problem.notFound("przedmiot")));
+        return LessonInfo.of(lessons.save(lesson));
     }
 
-    private void checkForConflicts(List<Lesson> existingLessons, LocalTime newStart, LocalTime newEnd, String errorMessage) {
-        for (Lesson existing : existingLessons) {
-            if (newStart.isBefore(existing.getEndTime()) && newEnd.isAfter(existing.getStartTime())) {
-                throw new RuntimeException(errorMessage +
-                        " (" + existing.getStartTime() + " - " + existing.getEndTime() + ")");
-            }
-        }
+    /** Lessons may touch: one that ends at 8:45 does not collide with one that starts at 8:45. */
+    private static void checkFree(Lesson edited, LessonRequest request, String message, List<Lesson> sameDay) {
+        sameDay.stream()
+                .filter(other -> !other.getId().equals(edited.getId()))
+                .filter(other -> request.startTime().isBefore(other.getEndTime())
+                        && request.endTime().isAfter(other.getStartTime()))
+                .findFirst()
+                .ifPresent(other -> {
+                    throw Problem.conflict(message + " (" + other.getStartTime() + " - " + other.getEndTime() + ")");
+                });
+    }
+
+    private static List<LessonInfo> timetable(List<Lesson> found) {
+        return found.stream().map(LessonInfo::of).sorted(LessonInfo.BY_TIME).toList();
     }
 }

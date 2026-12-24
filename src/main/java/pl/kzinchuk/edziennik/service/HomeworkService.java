@@ -1,92 +1,70 @@
 package pl.kzinchuk.edziennik.service;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import pl.kzinchuk.edziennik.dto.CreateHomeworkRequest;
+import org.springframework.validation.annotation.Validated;
+import pl.kzinchuk.edziennik.dto.HomeworkInfo;
+import pl.kzinchuk.edziennik.dto.HomeworkRequest;
 import pl.kzinchuk.edziennik.model.Homework;
-import pl.kzinchuk.edziennik.model.SchoolClass;
-import pl.kzinchuk.edziennik.model.Subject;
-import pl.kzinchuk.edziennik.model.Teacher;
 import pl.kzinchuk.edziennik.repository.HomeworkRepository;
 import pl.kzinchuk.edziennik.repository.SchoolClassRepository;
 import pl.kzinchuk.edziennik.repository.SubjectRepository;
 import pl.kzinchuk.edziennik.repository.TeacherRepository;
+import pl.kzinchuk.edziennik.security.LoggedUser;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
+@Validated
 @RequiredArgsConstructor
+@Transactional(readOnly = true)
 public class HomeworkService {
 
-    private final HomeworkRepository homeworkRepository;
-    private final SchoolClassRepository schoolClassRepository;
-    private final SubjectRepository subjectRepository;
-    private final TeacherRepository teacherRepository;
+    private final HomeworkRepository homework;
+    private final SchoolClassRepository classes;
+    private final SubjectRepository subjects;
+    private final TeacherRepository teachers;
 
-    // 1. CREATE
-    public Homework addHomework(CreateHomeworkRequest request) {
-        SchoolClass schoolClass = schoolClassRepository.findById(request.getClassId())
-                .orElseThrow(() -> new RuntimeException("Klasa nie istnieje"));
+    @PreAuthorize("@access.readClass(#classId)")
+    public List<HomeworkInfo> ofClass(Long classId) {
+        return homework.findBySchoolClassIdOrderByDeadline(classId).stream().map(HomeworkInfo::of).toList();
+    }
 
-        Subject subject = subjectRepository.findById(request.getSubjectId())
-                .orElseThrow(() -> new RuntimeException("Przedmiot nie istnieje"));
-
-        Teacher teacher = teacherRepository.findById(request.getTeacherId())
-                .orElseThrow(() -> new RuntimeException("Nauczyciel nie istnieje"));
-
-        Homework homework = Homework.builder()
-                .description(request.getDescription())
-                .deadline(request.getDeadline())
-                .schoolClass(schoolClass)
-                .subject(subject)
-                .teacher(teacher)
+    @Transactional
+    @PreAuthorize("@access.teaches(#request.classId(), #request.subjectId())")
+    public HomeworkInfo add(@Valid HomeworkRequest request) {
+        Homework entry = Homework.builder()
+                .createdAt(LocalDateTime.now())
+                .teacher(teachers.findByUserId(LoggedUser.require().id()).orElseThrow())
                 .build();
-
-        return homeworkRepository.save(homework);
+        fill(entry, request);
+        return HomeworkInfo.of(homework.save(entry));
     }
 
-    // 2. READ (Dla klasy) - NAPRAWIONE
-    @Transactional(readOnly = true)
-    public List<Homework> getHomeworkForClass(Long classId) {
-        // Używamy metody z JOIN FETCH, żeby w widoku można było wyświetlić nazwę przedmiotu
-        return homeworkRepository.findAllByClassIdWithDetails(classId);
+    /** The second rule stops a teacher from moving homework to somebody else's class. */
+    @Transactional
+    @PreAuthorize("@access.editHomework(#homeworkId) and @access.teaches(#request.classId(), #request.subjectId())")
+    public HomeworkInfo update(Long homeworkId, @Valid HomeworkRequest request) {
+        Homework entry = homework.findById(homeworkId).orElseThrow();
+        fill(entry, request);
+        entry.setEditedAt(LocalDateTime.now());
+        return HomeworkInfo.of(entry);
     }
 
-    // Metoda pomocnicza dla nauczyciela (filtrowanie po przedmiocie)
-    @Transactional(readOnly = true)
-    public List<Homework> getHomeworksByClassAndSubject(Long classId, Long subjectId) {
-        // Tu też bezpieczniej użyć wersji z detalami i przefiltrować
-        return homeworkRepository.findAllByClassIdWithDetails(classId).stream()
-                .filter(h -> h.getSubject().getId().equals(subjectId))
-                .toList();
+    @Transactional
+    @PreAuthorize("@access.editHomework(#homeworkId)")
+    public void delete(Long homeworkId) {
+        homework.deleteById(homeworkId);
     }
 
-    // 3. UPDATE
-    public Homework updateHomework(Long id, CreateHomeworkRequest request) {
-        Homework homework = homeworkRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Zadanie nie istnieje"));
-
-        SchoolClass schoolClass = schoolClassRepository.findById(request.getClassId())
-                .orElseThrow(() -> new RuntimeException("Klasa nie istnieje"));
-        Subject subject = subjectRepository.findById(request.getSubjectId())
-                .orElseThrow(() -> new RuntimeException("Przedmiot nie istnieje"));
-        Teacher teacher = teacherRepository.findById(request.getTeacherId())
-                .orElseThrow(() -> new RuntimeException("Nauczyciel nie istnieje"));
-
-        homework.setDescription(request.getDescription());
-        homework.setDeadline(request.getDeadline());
-        homework.setSchoolClass(schoolClass);
-        homework.setSubject(subject);
-        homework.setTeacher(teacher);
-        homework.setEditedAt(LocalDateTime.now());
-
-        return homeworkRepository.save(homework);
-    }
-
-    // 4. DELETE
-    public void deleteHomework(Long id) {
-        homeworkRepository.deleteById(id);
+    private void fill(Homework entry, HomeworkRequest request) {
+        entry.setDescription(request.description());
+        entry.setDeadline(request.deadline());
+        entry.setSchoolClass(classes.getReferenceById(request.classId()));
+        entry.setSubject(subjects.getReferenceById(request.subjectId()));
     }
 }

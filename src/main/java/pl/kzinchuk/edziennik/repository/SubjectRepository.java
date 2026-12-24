@@ -1,8 +1,14 @@
 package pl.kzinchuk.edziennik.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.stereotype.Repository;
 import pl.kzinchuk.edziennik.model.Subject;
 
-@Repository
-public interface SubjectRepository extends JpaRepository<Subject, Long> {}
+import java.util.List;
+import java.util.Optional;
+
+public interface SubjectRepository extends JpaRepository<Subject, Long> {
+
+    List<Subject> findAllByOrderByName();
+
+    Optional<Subject> findByName(String name);
+}
