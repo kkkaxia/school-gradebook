@@ -24,16 +24,20 @@ public class LoginView extends VerticalLayout implements BeforeEnterObserver {
         setJustifyContentMode(JustifyContentMode.CENTER);
         addClassName("login");
 
-        LoginI18n texts = LoginI18n.createDefault();
-        texts.getForm().setTitle("Zaloguj się");
-        texts.getForm().setUsername("Email");
-        texts.getForm().setPassword("Hasło");
-        texts.getForm().setSubmit("Zaloguj");
-        texts.getForm().setForgotPassword("Nie pamiętam hasła");
-        texts.getErrorMessage().setTitle("Niepoprawne dane");
-        texts.getErrorMessage().setMessage("Sprawdź email i hasło.");
-        texts.getErrorMessage().setUsername("Wpisz email");
-        texts.getErrorMessage().setPassword("Wpisz hasło");
+        LoginI18n.Form labels = new LoginI18n.Form();
+        labels.setTitle("Zaloguj się");
+        labels.setUsername("Email");
+        labels.setPassword("Hasło");
+        labels.setSubmit("Zaloguj");
+        labels.setForgotPassword("Nie pamiętam hasła");
+        LoginI18n.ErrorMessage error = new LoginI18n.ErrorMessage();
+        error.setTitle("Niepoprawne dane");
+        error.setMessage("Sprawdź email i hasło.");
+        error.setUsername("Wpisz email");
+        error.setPassword("Wpisz hasło");
+        LoginI18n texts = new LoginI18n();
+        texts.setForm(labels);
+        texts.setErrorMessage(error);
         form.setI18n(texts);
         form.setAction("login");
         form.addForgotPasswordListener(e ->

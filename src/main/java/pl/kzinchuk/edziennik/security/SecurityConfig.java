@@ -1,10 +1,8 @@
 package pl.kzinchuk.edziennik.security;
 
-import com.vaadin.flow.spring.security.VaadinAwareSecurityContextHolderStrategyConfiguration;
 import com.vaadin.flow.spring.security.VaadinSecurityConfigurer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Import;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -21,12 +19,12 @@ import pl.kzinchuk.edziennik.view.LoginView;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@Import(VaadinAwareSecurityContextHolderStrategyConfiguration.class)
 class SecurityConfig {
 
     /**
-     * The REST API reads the password from every request and keeps no session. The cookie of a logged-in browser does
-     * not work here, so a foreign page cannot use it and CSRF tokens are not needed.
+     * The REST API works without CSRF tokens. A browser that remembers the Basic password would add it also to a request
+     * started by a foreign page, but such a page cannot change anything: a plain form is refused with 415, because only
+     * JSON is read, and for JSON, PUT or DELETE the browser first asks for a CORS permission, which is never given.
      */
     @Bean
     @Order(1)

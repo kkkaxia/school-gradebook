@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -40,13 +41,39 @@ class Api {
                 .method(method, body == null ? HttpRequest.BodyPublishers.noBody()
                         : HttpRequest.BodyPublishers.ofString(new JsonMapper().writeValueAsString(body)));
         if (login != null) {
-            String account = login + "@example.com:" + password;
-            request.header("Authorization", "Basic "
-                    + Base64.getEncoder().encodeToString(account.getBytes(StandardCharsets.UTF_8)));
+            request.header("Authorization", basic(login, password));
         }
+        return answer(request.build());
+    }
+
+    /** What a browser sends when a form on a foreign page aims at this application. */
+    Answer sendForm(String login, String path, String contentType, String body) {
+        return answer(HttpRequest.newBuilder(URI.create(address + path)).header("Content-Type", contentType)
+                .header("Origin", "https://foreign.example").header("Authorization", basic(login, TestSchool.PASSWORD))
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build());
+    }
+
+    /** The question a browser asks before a foreign page may send JSON. Returns the headers of the answer. */
+    HttpHeaders askForPermission(String path, String method) {
+        return exchange(HttpRequest.newBuilder(URI.create(address + path)).header("Origin", "https://foreign.example")
+                .header("Access-Control-Request-Method", method)
+                .header("Access-Control-Request-Headers", "content-type")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build()).headers();
+    }
+
+    private static String basic(String login, String password) {
+        String account = login + "@example.com:" + password;
+        return "Basic " + Base64.getEncoder().encodeToString(account.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Answer answer(HttpRequest request) {
+        HttpResponse<String> response = exchange(request);
+        return new Answer(response.statusCode(), response.body());
+    }
+
+    private static HttpResponse<String> exchange(HttpRequest request) {
         try {
-            HttpResponse<String> response = CLIENT.send(request.build(), HttpResponse.BodyHandlers.ofString());
-            return new Answer(response.statusCode(), response.body());
+            return CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {

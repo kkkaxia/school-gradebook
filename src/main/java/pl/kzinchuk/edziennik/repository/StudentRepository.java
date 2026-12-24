@@ -27,6 +27,4 @@ public interface StudentRepository extends JpaRepository<Student, Long> {
     boolean existsByIdAndUserId(Long studentId, Long userId);
 
     boolean existsByUserIdAndSchoolClassId(Long userId, Long classId);
-
-    List<Student> findBySchoolClassId(Long classId);
 }

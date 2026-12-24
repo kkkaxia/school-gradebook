@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import pl.kzinchuk.edziennik.dto.AccountRequest;
 import pl.kzinchuk.edziennik.dto.ClassRequest;
@@ -53,6 +54,26 @@ class ApiIT extends DatabaseTest {
     @Test
     void wrongPasswordIsRefused() {
         assertThat(api.send("admin", "wrong", "GET", "/api/users", null).status()).isEqualTo(401);
+    }
+
+    /** Together with the next test this is why the API can do without CSRF tokens. */
+    @ParameterizedTest
+    @ValueSource(strings = {"text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"})
+    void formOnAForeignPageIsRefused(String contentType) {
+        String user = "{\"firstName\": \"Obca\", \"lastName\": \"Osoba\", \"email\": \"x@example.com\", "
+                + "\"password\": \"long-enough\", \"role\": \"ADMIN\"}";
+        for (String path : List.of("/api/users", "/api/students", "/api/teachers", "/api/parents", "/api/classes",
+                "/api/subjects", "/api/grades", "/api/homework", "/api/notes", "/api/lessons")) {
+            assertThat(api.sendForm("admin", path, contentType, user).status()).as(path).isEqualTo(415);
+        }
+        assertThat(count("app_user")).isEqualTo(9);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"POST", "PUT", "DELETE"})
+    void foreignPageGetsNoPermissionToSendJson(String method) {
+        assertThat(api.askForPermission("/api/subjects/1", method).map().keySet())
+                .noneMatch(header -> header.toLowerCase().startsWith("access-control-allow"));
     }
 
     @Test
@@ -182,6 +203,8 @@ class ApiIT extends DatabaseTest {
 
     @Test
     void mistakesHaveTheirOwnStatuses() {
+        assertThat(api.sendForm("admin", "/api/classes", "application/x-www-form-urlencoded", "a\nb=1").status())
+                .isEqualTo(400);
         assertThat(api.send("admin", "DELETE", "/api/classes/999", null).status()).isEqualTo(404);
         assertThat(api.send("admin", "POST", "/api/classes", new ClassRequest("1A", null)).status()).isEqualTo(409);
         assertThat(api.send("admin", "POST", "/api/classes", new ClassRequest(" ", null)).status()).isEqualTo(400);

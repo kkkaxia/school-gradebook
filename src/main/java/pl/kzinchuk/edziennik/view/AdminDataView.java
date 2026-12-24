@@ -7,6 +7,7 @@ import com.vaadin.flow.component.html.Paragraph;
 import com.vaadin.flow.component.orderedlayout.VerticalLayout;
 import com.vaadin.flow.component.textfield.TextArea;
 import com.vaadin.flow.component.upload.Upload;
+import com.vaadin.flow.component.upload.UploadI18N;
 import com.vaadin.flow.router.PageTitle;
 import com.vaadin.flow.router.Route;
 import com.vaadin.flow.server.streams.DownloadHandler;
@@ -37,11 +38,32 @@ public class AdminDataView extends VerticalLayout {
         Upload upload = new Upload(UploadHandler.inMemory((metadata, json) -> importFile(files, json)));
         upload.setAcceptedFileTypes(".json");
         upload.setMaxFileSize(MAX_BYTES);
+        upload.setI18n(polish());
 
         add(new H3("Eksport"),
                 new Paragraph("Konta, klasy, przedmioty i plan zajęć. Bez haseł i bez wpisów w dzienniku."), export,
                 new H3("Import"),
                 new Paragraph("Dodaje to, czego brakuje. Istniejących kont, klas i lekcji nie zmienia."), upload, result);
+    }
+
+    private static UploadI18N polish() {
+        return new UploadI18N()
+                .setAddFiles(new UploadI18N.AddFiles().setOne("Wybierz plik").setMany("Wybierz pliki"))
+                .setDropFiles(new UploadI18N.DropFiles().setOne("albo upuść go tutaj").setMany("albo upuść je tutaj"))
+                .setError(new UploadI18N.Error().setTooManyFiles("Można wczytać tylko jeden plik")
+                        .setFileIsTooBig("Plik jest za duży, limit to 5 MB")
+                        .setIncorrectFileType("To musi być plik .json"))
+                .setUploading(new UploadI18N.Uploading()
+                        .setStatus(new UploadI18N.Uploading.Status().setConnecting("Łączenie").setStalled("Wstrzymano")
+                                .setProcessing("Wczytywanie").setHeld("W kolejce"))
+                        .setRemainingTime(new UploadI18N.Uploading.RemainingTime()
+                                .setPrefix("pozostało ").setUnknown("nie wiadomo, ile jeszcze"))
+                        .setError(new UploadI18N.Uploading.Error()
+                                .setServerUnavailable("Serwer nie odpowiada")
+                                .setUnexpectedServerError("Błąd serwera")
+                                .setForbidden("Brak uprawnień")
+                                .setFileTooLarge("Plik jest za duży, limit to 5 MB")))
+                .setFile(new UploadI18N.File().setRetry("Ponów").setStart("Rozpocznij").setRemove("Usuń"));
     }
 
     private void importFile(SchoolFileService files, byte[] json) {

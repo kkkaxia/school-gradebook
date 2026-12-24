@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.web.firewall.RequestRejectedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -50,6 +51,12 @@ class ErrorHandler extends ResponseEntityExceptionHandler {
     ProblemDetail conflict(DataIntegrityViolationException exception) {
         log.warn("Refused by the database: {}", exception.getMostSpecificCause().getMessage());
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Dane zmieniły się w międzyczasie");
+    }
+
+    /** Control characters in the address, headers or form fields. */
+    @ExceptionHandler
+    ProblemDetail rejected(RequestRejectedException exception) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Niedozwolone znaki w zapytaniu");
     }
 
     @ExceptionHandler
