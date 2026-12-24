@@ -1,0 +1,2 @@
+gradebook:
+  demo-password: ${DEMO_PASSWORD}
