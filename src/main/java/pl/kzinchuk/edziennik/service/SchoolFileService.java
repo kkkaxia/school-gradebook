@@ -40,11 +40,15 @@ import tools.jackson.databind.json.JsonMapper;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Export and import of the school structure: accounts, classes, subjects and the timetable, without journal entries. */
 @Service
@@ -103,6 +107,9 @@ public class SchoolFileService {
         } catch (JacksonException e) {
             throw Problem.invalid("To nie jest poprawny plik szkoły: " + e.getOriginalMessage());
         }
+        if (file == null) {
+            throw Problem.invalid("Plik szkoły jest pusty");
+        }
         return new Import(file).run();
     }
 
@@ -121,6 +128,7 @@ public class SchoolFileService {
         private int newLessons;
 
         ImportResult run() {
+            checkFields();
             file.subjects().forEach(this::subject);
             file.users().stream().filter(u -> u.role() == Role.ADMIN || u.role() == Role.TEACHER).forEach(this::account);
             file.classes().forEach(this::schoolClass);
@@ -128,6 +136,57 @@ public class SchoolFileService {
             file.users().stream().filter(u -> u.role() == Role.PARENT).forEach(this::account);
             file.lessons().forEach(this::lesson);
             return new ImportResult(newSubjects, newClasses, newAccounts, newLessons, List.copyOf(passwords));
+        }
+
+        /** A record that is not complete would be skipped or fail halfway, so all are checked before the first change. */
+        private void checkFields() {
+            check("subjects", file.subjects(), row -> fields("tempId", row.tempId(), "name", row.name()));
+            check("users", file.users(), row -> fields("tempId", row.tempId(), "email", row.email(), "role", row.role(),
+                    "firstName", row.firstName(), "lastName", row.lastName()));
+            check("teachers", file.teachers(),
+                    row -> fields("userTempId", row.userTempId(), "subjectTempIds", row.subjectTempIds()));
+            check("classes", file.classes(), row -> fields("name", row.name()));
+            check("students", file.students(), row -> fields("userTempId", row.userTempId()));
+            check("parents", file.parents(),
+                    row -> fields("userTempId", row.userTempId(), "childrenUserTempIds", row.childrenUserTempIds()));
+            check("lessons", file.lessons(), row -> fields("className", row.className(), "dayOfWeek", row.dayOfWeek(),
+                    "startTime", row.startTime(), "endTime", row.endTime(), "teacherUserTempId",
+                    row.teacherUserTempId()));
+            checkRoles("teachers", file.teachers().stream().map(TeacherRow::userTempId), Role.TEACHER);
+            checkRoles("students", file.students().stream().map(StudentRow::userTempId), Role.STUDENT);
+            checkRoles("parents", file.parents().stream().map(ParentRow::userTempId), Role.PARENT);
+        }
+
+        /** Records are counted from 1, as a person looking at the file would do it. */
+        private static <T> void check(String list, List<T> rows, Function<T, Map<String, Object>> fields) {
+            for (int i = 0; i < rows.size(); i++) {
+                String record = list + ", rekord " + (i + 1);
+                if (rows.get(i) == null) {
+                    throw Problem.invalid("Pusty rekord w pliku: " + record);
+                }
+                fields.apply(rows.get(i)).forEach((name, value) -> {
+                    if (value == null || value.toString().isBlank()
+                            || value instanceof List<?> ids && ids.stream().anyMatch(Objects::isNull)) {
+                        throw Problem.invalid("Brak pola " + name + " w pliku: " + record);
+                    }
+                });
+            }
+        }
+
+        private static Map<String, Object> fields(Object... namesAndValues) {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            for (int i = 0; i < namesAndValues.length; i += 2) {
+                fields.put((String) namesAndValues[i], namesAndValues[i + 1]);
+            }
+            return fields;
+        }
+
+        private void checkRoles(String list, Stream<Long> userTempIds, Role role) {
+            userTempIds.forEach(id -> {
+                if (file.users().stream().noneMatch(u -> u.tempId().equals(id) && u.role() == role)) {
+                    throw Problem.invalid("Lista " + list + " odwołuje się do nieznanego konta: " + id);
+                }
+            });
         }
 
         private void subject(SubjectRow row) {
