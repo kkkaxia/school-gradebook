@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: ./mvnw -B verify
+
+  # The commands from the README: one command, then the application answers.
+  compose:
+    runs-on: ubuntu-latest
+    env:
+      APP_PORT: "8090"
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
+      - name: The API refuses a stranger and answers a demo pupil
+        run: |
+          status() { curl -s -o /dev/null -w "%{http_code}" "$@"; }
+          api=http://localhost:8090/api
+          test "$(status $api/users)" = 401
+          test "$(status -u student@example.com:demo-school $api/users)" = 403
+          test "$(status -u student@example.com:demo-school $api/grades/student/1)" = 200
+          test "$(status -u student@example.com:demo-school $api/grades/student/2)" = 403
+      - if: always()
+        run: docker compose down -v
+
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: pip install ruff
+      - run: ruff check .
+      - run: ruff format --check .
