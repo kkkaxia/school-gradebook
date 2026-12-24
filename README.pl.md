@@ -23,7 +23,7 @@ Nauczycielka stawia szóstkę z wagą 5. Uczennica loguje się i widzi nową oce
 
 ## Ekrany
 
-Szkoła na zdjęciach jest zmyślona i uruchamia się razem z aplikacją.
+Szkoła na zrzutach ekranu jest zmyślona i uruchamia się razem z aplikacją.
 
 <table>
 <tr>
@@ -47,9 +47,13 @@ Wersja 1.0.0 sprawdzała tylko, czy ktoś jest zalogowany. Teraz reguły są w s
 - Uczeń i rodzic mogą tylko czytać: uczeń swoje dane, rodzic dane swoich dzieci.
 - Administrator prowadzi konta, klasy i plan zajęć. Oceny widzi, ale nie może ich zmienić.
 
-Oczekiwane odpowiedzi są w pliku [`access-table.csv`](src/test/resources/access-table.csv). `AccessTableIT` wysyła 41 zapytań w 8 sytuacjach:
+Wiersz wersji 1.0.0 pochodzi z ręcznego pomiaru: stara wersja została uruchomiona, uczeń zalogował się i wysłał 41 zapytań o innych osobach.
+Żaden test tego nie powtarza, bo stary kod jest już tylko w historii.
+
+Oczekiwane odpowiedzi obecnej wersji są w pliku [`access-table.csv`](src/test/resources/access-table.csv). `AccessTableIT` wysyła 41 zapytań w 8 sytuacjach:
 siedmiu z obrazka i jednej bez konta. Razem to 328 sprawdzeń. Test nie przejdzie, jeśli w tabeli zabraknie nowego zapytania, a osobny test
-pilnuje, żeby każda metoda serwisu miała regułę.
+pilnuje, żeby każda metoda serwisu miała regułę. Metody, z których korzystają tylko ekrany, wywołuje w `ServiceAccessIT` dziewięć osób,
+od administratora po kogoś bez konta.
 
 ## Błędy znalezione przy przepisywaniu
 
@@ -62,7 +66,7 @@ Każdy błąd został najpierw powtórzony na wersji 1.0.0, a potem objęty test
 | Dziennik | dało się zapisać ocenę bez wartości | przestawał się otwierać dziennik całej klasy | aplikacja odmawia i podaje powód |
 | Frekwencja | dane były czytane po zamknięciu sesji bazy | zakładka ucznia przestawała działać po pierwszym wpisie | zakładka się otwiera |
 | Konta | uwagi nadal wskazywały na usuwanego ucznia | błąd 500, uczeń zostawał w bazie | wpisy ucznia są usuwane razem z nim |
-| Import | każdy rekord był dodawany od nowa | po drugim imporcie z 3 klas robiło się 6 | ten sam plik niczego nie dodaje |
+| Import | przedmioty i klasy były dodawane od nowa | po drugim imporcie z 3 klas robiło się 6 | ten sam plik niczego nie dodaje |
 | Import | tekst wpisany w miejsce hasła stawał się hasłem | na zaimportowane konta mógł się zalogować każdy | każde konto dostaje losowe hasło |
 | Docker | zwykła kompilacja pomijała pliki ekranów | aplikacja kończyła pracę przy starcie | uruchamia ją jedno polecenie |
 
@@ -90,8 +94,15 @@ Aplikacja działa pod adresem <http://localhost:8080>. Hasło do wszystkich kont
 Opis REST API jest pod adresem <http://localhost:8080/swagger-ui.html>. `docker compose down -v` zatrzymuje wszystko i usuwa dane. Jeśli port
 8080 jest zajęty, przed poleceniem trzeba dopisać `APP_PORT=8090`.
 
-Pusta szkoła z jednym administratorem: `PROFILE= ADMIN_PASSWORD=<hasło> docker compose up -d --build --wait`. Wszystkie ustawienia są na początku
-pliku [`compose.yml`](compose.yml).
+Tak uruchamia się pustą szkołę z jednym administratorem, `admin@example.com`. Pierwsze polecenie usuwa zmyśloną szkołę, a hasło musi mieć co
+najmniej 8 znaków:
+
+```bash
+docker compose down -v
+PROFILE= ADMIN_PASSWORD=<hasło> docker compose up -d --build --wait
+```
+
+Wszystkie ustawienia są na początku pliku [`compose.yml`](compose.yml).
 
 Testy: `./mvnw verify`. Potrzebują Javy 21 i Dockera, bo uruchamiają własną bazę PostgreSQL.
 

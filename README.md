@@ -47,9 +47,13 @@ Version 1.0.0 only checked that somebody was logged in. The rules are now in the
 - Pupils and parents only read, and only their own data or the data of their children.
 - The administrator manages accounts, classes and the timetable, and reads grades but cannot change them.
 
-The expected answers are in [`access-table.csv`](src/test/resources/access-table.csv). `AccessTableIT` sends 41 requests in 8 situations, the
+The row for 1.0.0 was measured by hand: the old version was started, a pupil logged in and sent the 41 requests about other people. No test repeats
+it, because the old code is only in the history.
+
+The expected answers of the current version are in [`access-table.csv`](src/test/resources/access-table.csv). `AccessTableIT` sends 41 requests in 8 situations, the
 seven from the picture and one without an account, which gives 328 checks. A new endpoint missing from the table fails the test, and so does
-a service method without a rule.
+a service method without a rule. Methods that only the screens use are called in `ServiceAccessIT` by nine people, from the administrator to
+somebody without an account.
 
 ## Mistakes found while rewriting
 
@@ -62,7 +66,7 @@ Each one was first repeated on version 1.0.0, then covered by a test.
 | Journal | a grade could be saved without a value | the journal of the whole class stopped opening | refused with a message |
 | Attendance | data was read after the database session had ended | the pupil's tab failed after the first entry | the tab opens |
 | Accounts | notes still pointed to a deleted pupil | error 500, the pupil stayed | records of the pupil are deleted too |
-| Import | every record was added again | a second import turned 3 classes into 6 | the same file adds nothing |
+| Import | subjects and classes were added again | a second import turned 3 classes into 6 | the same file adds nothing |
 | Import | the text put in place of a password became the password | anybody could log in to imported accounts | each account gets a random one |
 | Docker | the usual build left out the files of the screens | the application stopped at start | one command starts it |
 
@@ -90,8 +94,14 @@ Open <http://localhost:8080> and log in with the password `demo-school`:
 The REST API is described at <http://localhost:8080/swagger-ui.html>. `docker compose down -v` stops everything and deletes the data. If port
 8080 is taken, put `APP_PORT=8090` before the command.
 
-An empty school with one administrator: `PROFILE= ADMIN_PASSWORD=<password> docker compose up -d --build --wait`. All settings are at the top of
-[`compose.yml`](compose.yml).
+An empty school with one administrator, `admin@example.com`. The first command removes the invented school, the password needs at least 8 characters:
+
+```bash
+docker compose down -v
+PROFILE= ADMIN_PASSWORD=<password> docker compose up -d --build --wait
+```
+
+All settings are at the top of [`compose.yml`](compose.yml).
 
 Tests: `./mvnw verify`. They need Java 21 and Docker, because they start their own PostgreSQL.
 

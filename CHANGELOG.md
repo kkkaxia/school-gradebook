@@ -14,7 +14,8 @@ A database of version 1.0.0 is not converted. Accounts, classes, subjects and th
 - The export put a fixed text in place of a password, and the import used this text as the password. Every imported account now gets a random
   password, shown once to the administrator.
 - The author of a grade came from the request. It is now the person who is logged in.
-- The API accepted the cookie of a logged-in browser without CSRF protection. It now asks for the account in every request.
+- The API accepted the cookie of a logged-in browser without CSRF protection. It now keeps no session, reads only JSON and gives no CORS
+  permission, so a foreign page cannot send a change.
 - The first administrator had a fixed password. It now comes from `ADMIN_PASSWORD` or is random, and has to be changed at the first login.
 - A temporary password opened the whole API. It now gives no rights until it is changed.
 - Passwords of the database and of the demo come from environment variables.
@@ -25,7 +26,9 @@ A database of version 1.0.0 is not converted. Accounts, classes, subjects and th
 - The pupil's attendance tab failed as soon as there was an entry.
 - A grade without a value could be saved and stopped the journal of the whole class. It is now refused with a message.
 - Deleting a pupil with a note ended with error 500. The pupil's records are now deleted too.
-- The second import of the same file turned 3 subjects and 3 classes into 6 and 6. It now adds nothing, and one wrong record cancels the import.
+- The second import of the same file turned 3 subjects and 3 classes into 6 and 6. It now adds nothing.
+- The import left out lessons of an unknown class or teacher without a message. A record with a missing field or an unknown reference is now
+  named in a message and cancels the whole import.
 - The application built with the usual command stopped at start, also in Docker. There is one build now and it works.
 - A lesson from 10:00 to 09:00 was accepted.
 - Days of the timetable in the API were in alphabetical order, with Friday first.
@@ -38,7 +41,8 @@ A database of version 1.0.0 is not converted. Accounts, classes, subjects and th
 - Class teacher's screen with all subjects of the class.
 - An invented school for trying the application out, profile `demo`.
 - `docker compose up` with health checks for the application and the database.
-- Tests with PostgreSQL in a container: the table of access rules, services, import and screens.
+- Tests with PostgreSQL in a container: the table of access rules for the API, the rules of the methods used only by the screens, import and
+  screens.
 - README in English and Polish.
 
 ### Changed
